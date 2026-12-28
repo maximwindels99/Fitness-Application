@@ -25,6 +25,12 @@ let userId = null;
 let cache = emptyCache();
 let queue = [];
 let flushing = null;
+let onChange = null;
+
+// Synchronisaties die bezig zijn, met de wijzigingen die ze nog kunnen missen
+const runningSyncs = new Set();
+let syncCount = 0;
+let lastAppliedSync = 0;
 
 function emptyCache() {
   return Object.fromEntries(Object.keys(TABLES).map(table => [table, []]));
@@ -59,6 +65,13 @@ export function closeStore({ discardQueue = false } = {}) {
   queue = [];
 }
 
+/**
+ * Meldt wanneer een synchronisatie andere gegevens heeft opgehaald.
+ */
+export function onDataChanged(callback) {
+  onChange = callback;
+}
+
 export function hasPendingChanges() {
   return queue.length > 0;
 }
@@ -85,6 +98,7 @@ function enqueue(type, table, row) {
   const op = { type, table, row };
   applyToCache(op);
   queue.push(op);
+  runningSyncs.forEach(ops => ops.push(op));
   persist();
   flush();
 }
@@ -99,17 +113,24 @@ export function flush() {
     let rejected = false;
 
     while (userId && queue.length > 0) {
-      const { type, table, row } = queue[0];
+      const op = queue[0];
+      const { type, table, row } = op;
       const request = type === 'delete'
         ? supabase.from(table).delete().match(row)
         : supabase.from(table).upsert(row, { onConflict: TABLES[table].join(',') });
       const { error, status } = await request;
+
+      // Ondertussen uitgelogd of van account gewisseld: deze wachtrij is niet meer van ons
+      if (queue[0] !== op) break;
 
       if (error) {
         // Geen verbinding of tijdelijke storing: later opnieuw proberen
         if (!status || status === 401 || status === 429 || status >= 500) break;
         console.error('Wijziging geweigerd:', table, error.message);
         rejected = true;
+        runningSyncs.forEach(ops => {
+          if (ops.includes(op)) ops.splice(ops.indexOf(op), 1);
+        });
       }
 
       queue.shift();
@@ -147,19 +168,34 @@ export async function sync() {
   const owner = userId;
   if (!owner) return false;
 
+  const syncNumber = ++syncCount;
+  let localOps = null;
+
   try {
     await flush();
+    // Wat vanaf nu lokaal wijzigt, zit misschien niet in de antwoorden van de server
+    localOps = [...queue];
+    runningSyncs.add(localOps);
+
     const tables = Object.keys(TABLES);
     const results = await Promise.all(tables.map(fetchAll));
     if (userId !== owner) return false;
 
+    // Een later gestarte synchronisatie was sneller: die gegevens zijn recenter
+    if (syncNumber < lastAppliedSync) return true;
+    lastAppliedSync = syncNumber;
+
+    const before = JSON.stringify(cache);
     cache = Object.fromEntries(tables.map((table, i) => [table, results[i]]));
-    queue.forEach(applyToCache);
+    localOps.forEach(applyToCache);
     persist();
+    if (JSON.stringify(cache) !== before) onChange?.();
     return true;
   } catch (error) {
     console.warn('Synchroniseren niet gelukt:', error.message);
     return false;
+  } finally {
+    runningSyncs.delete(localOps);
   }
 }
 
@@ -217,13 +253,45 @@ function saveList(table, items, toApp, toRow) {
   });
 }
 
+const toNumber = (value) => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
+
+/**
+ * Maakt oefeningen uit de database veilig: gewichten en herhalingen zijn altijd
+ * getallen. De inhoud kan rechtstreeks via de API ingevuld zijn, dus vertrouw ze niet.
+ */
+function cleanExercises(exercises) {
+  return (Array.isArray(exercises) ? exercises : []).filter(Boolean).map(ex => ({
+    exerciseId: String(ex.exerciseId ?? ''),
+    ...(ex.name && { name: String(ex.name) }),
+    sets: (Array.isArray(ex.sets) ? ex.sets : []).filter(Boolean).map(s => ({
+      weight: toNumber(s.weight),
+      reps: toNumber(s.reps),
+      ...(s.completed !== undefined && { completed: Boolean(s.completed) })
+    }))
+  }));
+}
+
+/**
+ * Bewaart de naam van eigen oefeningen van een coach mee, zodat ze leesbaar
+ * blijven nadat de coach ze verwijdert of de koppeling stopt.
+ */
+function withNames(exercises, existing) {
+  const saved = cleanExercises(existing?.exercises);
+  return cleanExercises(exercises).map(({ exerciseId, name, sets }) => {
+    const known = cache.exercises.find(row => row.id === exerciseId && !row.hidden)?.name
+      || name
+      || saved.find(ex => ex.exerciseId === exerciseId)?.name;
+    return { exerciseId, ...(known && { name: known }), sets };
+  });
+}
+
 // Schema's
-const templateToApp = (row) => ({ id: row.id, userEmail: emailById(row.client_id), name: row.name, exercises: row.exercises });
+const templateToApp = (row) => ({ id: row.id, userEmail: emailById(row.client_id), name: row.name, exercises: cleanExercises(row.exercises) });
 const templateToRow = (t, existing) => ({
   id: t.id,
   client_id: idByEmail(t.userEmail) || existing?.client_id,
   name: t.name,
-  exercises: t.exercises,
+  exercises: withNames(t.exercises, existing),
   created_at: existing?.created_at || new Date().toISOString()
 });
 
@@ -246,7 +314,7 @@ function workoutToApp(row) {
     timeString: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
     timestamp: d.getTime(),
     duration: row.duration,
-    exercises: row.exercises
+    exercises: cleanExercises(row.exercises)
   };
 }
 
@@ -256,7 +324,7 @@ const workoutToRow = (w, existing) => ({
   name: w.workoutName,
   performed_at: new Date(w.timestamp).toISOString(),
   duration: w.duration,
-  exercises: w.exercises
+  exercises: withNames(w.exercises, existing)
 });
 
 export function getWorkoutsHistory() {
@@ -306,14 +374,14 @@ const masterToApp = (row) => ({
   sharedByCoachEmail: row.shared_by_name || undefined,
   sharedByCoachName: row.shared_by_name || undefined,
   name: row.name,
-  exercises: row.exercises
+  exercises: cleanExercises(row.exercises)
 });
 
 const masterToRow = (t, existing) => ({
   id: t.id,
   owner_id: existing?.owner_id || userId,
   name: t.name,
-  exercises: t.exercises,
+  exercises: withNames(t.exercises, existing),
   shared_by_name: t.sharedByCoachName || null,
   created_at: existing?.created_at || new Date().toISOString()
 });

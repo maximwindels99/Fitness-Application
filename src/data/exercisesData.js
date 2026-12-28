@@ -420,6 +420,21 @@ export function getFullExerciseDatabase() {
  * Zoekt een specifieke oefening op basis van ID.
  */
 export function findExerciseById(id) {
-  const all = getFullExerciseDatabase();
-  return all.find(ex => String(ex.id) === String(id)) || null;
+  const sameId = (ex) => String(ex.id) === String(id);
+  // Een verborgen standaardoefening blijft herkenbaar in bestaande schema's en workouts
+  return getFullExerciseDatabase().find(sameId) || DEFAULT_EXERCISES.find(sameId) || null;
+}
+
+/**
+ * Geeft de oefening bij een onderdeel van een schema of workout. Bestaat ze niet
+ * meer, dan komt er een vervanger met de bewaarde naam terug (nooit null).
+ */
+export function resolveExercise({ exerciseId, name }) {
+  return findExerciseById(exerciseId) || {
+    id: exerciseId,
+    name: name || 'Verwijderde oefening',
+    category: ['Niet meer beschikbaar'],
+    instructions: '',
+    videoUrl: ''
+  };
 }

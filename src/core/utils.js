@@ -10,17 +10,20 @@ export function generateUniqueId() {
   return 'id_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
 }
 
+// Boven dit aantal wordt de formule onbetrouwbaar (en vanaf 37 herhalingen negatief)
+const MAX_REPS_FOR_1RM = 12;
+
 /**
  * Berekent het geschatte 1Rep Max (1RM) via de Brzycki-formule: Weight / (1.0278 - 0.0278 * Reps)
  * @param {number} weight - Gewicht in kg
  * @param {number} reps - Aantal herhalingen
- * @returns {number} Geschat 1RM afgerond op 1 decimaal
+ * @returns {number} Geschat 1RM afgerond op 1 decimaal, of 0 als er geen betrouwbare schatting is
  */
 export function calculate1RM(weight, reps) {
   const w = parseFloat(weight) || 0;
   const r = parseInt(reps) || 0;
   
-  if (w <= 0 || r <= 0) return 0;
+  if (w <= 0 || r <= 0 || r > MAX_REPS_FOR_1RM) return 0;
   if (r === 1) return w;
 
   const oneRm = w / (1.0278 - (0.0278 * r));

@@ -34,19 +34,12 @@ function explain(error) {
 }
 
 /**
- * Laadt de gegevens van de gebruiker en opent de juiste weergave.
+ * Opent de app met de gegevens die op dit toestel staan.
+ * Geeft false terug als die er (nog) niet zijn.
  */
-async function startSession(userId, callbacks) {
-  openStore(userId);
-  const online = await sync();
+function openApp(userId, callbacks) {
   const user = getUsers().find(u => u.id === userId);
-
-  if (!user) {
-    if (online) await supabase.auth.signOut({ scope: 'local' });
-    showAuthModal();
-    showAlert('Niet Gelukt', 'Je gegevens konden niet geladen worden. Probeer opnieuw.');
-    return;
-  }
+  if (!user) return false;
 
   localStorage.setItem(LAST_USER_KEY, userId);
   state.currentUser = user;
@@ -55,6 +48,40 @@ async function startSession(userId, callbacks) {
 
   if (user.role === 'coach') callbacks.onCoachLogin?.();
   else callbacks.onClientLogin?.();
+  return true;
+}
+
+/**
+ * Opent de app meteen met de lokale kopie en werkt die op de achtergrond bij.
+ * Zonder lokale kopie wachten we op de server.
+ */
+async function startSession(userId, callbacks) {
+  if (state.currentUser?.id !== userId) {
+    if (state.currentUser) {
+      // Een ander account op dit toestel: herladen, zodat niets van het vorige blijft staan
+      localStorage.removeItem(LAST_USER_KEY);
+      closeStore();
+      location.reload();
+      return;
+    }
+    openStore(userId);
+
+    if (!openApp(userId, callbacks)) {
+      showLoading();
+      const online = await sync();
+      if (!openApp(userId, callbacks)) {
+        if (online) await supabase.auth.signOut({ scope: 'local' });
+        showAuthModal();
+        showAlert('Niet Gelukt', 'Je gegevens konden niet geladen worden. Probeer opnieuw.');
+      }
+      return;
+    }
+  }
+
+  sync().then(online => {
+    const accountGone = online && state.currentUser?.id === userId && !getUsers().some(u => u.id === userId);
+    if (accountGone) leave();
+  });
 }
 
 export async function initAuth(callbacks = {}) {
@@ -63,12 +90,23 @@ export async function initAuth(callbacks = {}) {
     document.getElementById('linkedClientsModal').style.display = 'none';
   });
 
+  // Niet wachten op het netwerk: de aanmelding controleren kan op traag internet lang duren
+  const lastUserId = localStorage.getItem(LAST_USER_KEY);
+  if (lastUserId && !isPasswordRecovery) {
+    openStore(lastUserId);
+    openApp(lastUserId, callbacks);
+  }
+
   const { data, error } = await supabase.auth.getSession();
   // Zonder verbinding kan een verlopen sessie niet vernieuwd worden: gebruik de lokale kopie
   const offline = !navigator.onLine || error?.name === 'AuthRetryableFetchError';
-  const userId = data.session?.user.id || (offline && localStorage.getItem(LAST_USER_KEY));
+  const userId = data.session?.user.id || (offline && lastUserId);
 
   if (!userId) {
+    if (state.currentUser) {
+      await leave();
+      return;
+    }
     showAuthModal();
     if (linkError) showAlert('Link Niet Geldig', 'Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.');
     return;
@@ -76,7 +114,7 @@ export async function initAuth(callbacks = {}) {
 
   await startSession(userId, callbacks);
 
-  if (isPasswordRecovery) {
+  if (isPasswordRecovery && state.currentUser) {
     toggleProfileModal();
     showAlert('Nieuw Wachtwoord', 'Vul onderaan een nieuw wachtwoord in en klik op Opslaan.');
   }
@@ -198,13 +236,21 @@ export function toggleAuth(targetView) {
   document.getElementById('registerCard').style.display = targetView === 'register' ? 'block' : 'none';
 }
 
+function showLoading() {
+  document.getElementById('loadingSection').style.display = 'flex';
+  document.getElementById('authSection').style.display = 'none';
+  document.getElementById('appSection').style.display = 'none';
+}
+
 export function showAuthModal() {
+  document.getElementById('loadingSection').style.display = 'none';
   document.getElementById('authSection').style.display = 'flex';
   document.getElementById('appSection').style.display = 'none';
 }
 
 export function showAppUI() {
   const isCoach = state.currentUser?.role === 'coach';
+  document.getElementById('loadingSection').style.display = 'none';
   document.getElementById('authSection').style.display = 'none';
   document.getElementById('appSection').style.display = 'block';
   document.getElementById('coachView').style.display = isCoach ? 'block' : 'none';
@@ -214,7 +260,7 @@ export function showAppUI() {
 /**
  * Leest de eigen gegevens opnieuw uit de lokale kopie.
  */
-function refreshCurrentUser() {
+export function refreshCurrentUser() {
   state.currentUser = getUsers().find(u => u.id === state.currentUser.id) || state.currentUser;
   return state.currentUser;
 }

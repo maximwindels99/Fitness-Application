@@ -7,7 +7,7 @@ import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory } from '../core/storage.js';
 import { calculate1RM } from '../core/utils.js';
-import { getFullExerciseDatabase } from '../data/exercisesData.js';
+import { resolveExercise } from '../data/exercisesData.js';
 
 let clientChartInstance = null;
 
@@ -40,16 +40,16 @@ export function updateProgressChart() {
   const history = getWorkoutsHistory();
   const userHistory = history.filter(h => h.userEmail === state.currentUser.email);
 
-  let performedExerciseIds = new Set();
+  const performedExercises = new Map();
   userHistory.forEach(workout => {
     workout.exercises.forEach(ex => {
       if (ex.sets && ex.sets.some(s => parseFloat(s.weight) > 0 || parseInt(s.reps) > 0)) {
-        performedExerciseIds.add(ex.exerciseId);
+        performedExercises.set(ex.exerciseId, ex);
       }
     });
   });
 
-  if (performedExerciseIds.size === 0) {
+  if (performedExercises.size === 0) {
     card.className = 'card empty-state-card';
     card.innerHTML = `
       <div class="empty-state-icon">
@@ -65,10 +65,10 @@ export function updateProgressChart() {
 
   card.className = 'card progress-card';
 
-  const availableExercises = getFullExerciseDatabase().filter(ex => performedExerciseIds.has(ex.id));
+  const availableExercises = [...performedExercises.values()].map(resolveExercise);
   availableExercises.sort((a, b) => a.name.localeCompare(b.name));
 
-  if (!state.selectedProgressExerciseId || !performedExerciseIds.has(state.selectedProgressExerciseId)) {
+  if (!state.selectedProgressExerciseId || !performedExercises.has(state.selectedProgressExerciseId)) {
     state.selectedProgressExerciseId = availableExercises[0] ? availableExercises[0].id : "";
   }
 
@@ -297,8 +297,10 @@ export function renderClientChartData(userHistory) {
   }
 
   const metric = state.clientProgressMetric || 'weight';
-  const labels = filteredPoints.map(p => p.displayDate);
-  const dataValues = filteredPoints.map(p => metric === 'weight' ? p.weight : p.oneRM);
+  // Workouts zonder betrouwbare 1RM-schatting tellen niet mee in de 1RM-weergave
+  const shownPoints = metric === 'weight' ? filteredPoints : filteredPoints.filter(p => p.oneRM > 0);
+  const labels = shownPoints.map(p => p.displayDate);
+  const dataValues = shownPoints.map(p => metric === 'weight' ? p.weight : p.oneRM);
 
   const ctx = canvas.getContext('2d');
   if (clientChartInstance) clientChartInstance.destroy();
@@ -337,7 +339,7 @@ export function renderClientChartData(userHistory) {
           callbacks: {
             title: (items) => {
               const idx = items[0]?.dataIndex;
-              return filteredPoints[idx] ? filteredPoints[idx].fullDate : items[0]?.label;
+              return shownPoints[idx] ? shownPoints[idx].fullDate : items[0]?.label;
             }
           }
         }

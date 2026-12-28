@@ -7,7 +7,7 @@ import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getTemplates, saveTemplates, getUsers, getMasterTemplates, saveMasterTemplates, flush } from '../core/storage.js';
 import { supabase } from '../core/supabase.js';
-import { getFullExerciseDatabase, findExerciseById } from '../data/exercisesData.js';
+import { getFullExerciseDatabase, resolveExercise } from '../data/exercisesData.js';
 
 let masterTemplates = [];
 
@@ -97,8 +97,8 @@ export function renderCoachMasterTemplatesList() {
     accessibleTemplates = accessibleTemplates.filter(t => {
       const matchName = t.name.toLowerCase().includes(searchQuery);
       const matchEx = t.exercises.some(e => {
-        const exObj = findExerciseById(e.exerciseId);
-        return exObj && exObj.name.toLowerCase().includes(searchQuery);
+        const exObj = resolveExercise(e);
+        return exObj.name.toLowerCase().includes(searchQuery);
       });
       return matchName || matchEx;
     });
@@ -130,13 +130,13 @@ export function renderCoachMasterTemplatesList() {
     const extraCount = hiddenExercises.length;
 
     let initialBadgesHTML = initialExercises.map(e => {
-      const exObj = findExerciseById(e.exerciseId);
-      return `<span class="exercise-badge">${escapeHtml(exObj ? exObj.name : e.exerciseId)}</span>`;
+      const exObj = resolveExercise(e);
+      return `<span class="exercise-badge">${escapeHtml(exObj.name)}</span>`;
     }).join('');
 
     let hiddenBadgesHTML = hiddenExercises.map(e => {
-      const exObj = findExerciseById(e.exerciseId);
-      return `<span class="exercise-badge extra-badge-item" style="display: none;">${escapeHtml(exObj ? exObj.name : e.exerciseId)}</span>`;
+      const exObj = resolveExercise(e);
+      return `<span class="exercise-badge extra-badge-item" style="display: none;">${escapeHtml(exObj.name)}</span>`;
     }).join('');
 
     let creatorSubtitle = '';
@@ -310,7 +310,7 @@ function updateMasterExerciseNumbersUI() {
 /**
  * Voegt een oefening toe aan het Master Template formulier.
  */
-export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) {
+export function addExerciseToMasterTemplate(selectedExId = "", setsData = null, savedName = "") {
   const container = document.getElementById('masterTemplateExercisesContainer');
   if (!container) return;
 
@@ -319,7 +319,7 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
   exerciseDiv.style.cssText = 'margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--glass-border);';
 
   const sortedDatabase = getFullExerciseDatabase().sort((a, b) => a.name.localeCompare(b.name));
-  const selectedEx = sortedDatabase.find(ex => ex.id === selectedExId) || null;
+  const selectedEx = selectedExId ? resolveExercise({ exerciseId: selectedExId, name: savedName }) : null;
 
   exerciseDiv.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
@@ -337,7 +337,7 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
     </div>
 
     <div class="client-select-wrapper-inline" style="position: relative; width: 100%; margin-bottom: 12px;">
-      <input type="hidden" class="tmpl-ex-hidden-input" value="${selectedEx ? selectedEx.id : ''}">
+      <input type="hidden" class="tmpl-ex-hidden-input" value="${escapeHtml(selectedEx ? selectedEx.id : '')}">
       <div class="inline-client-select tmpl-ex-trigger" style="width: 100%; display: flex; justify-content: space-between; align-items: center; cursor: pointer; background: var(--bg-input); padding: 12px 14px; border-radius: var(--pill-radius); border: 1px solid var(--glass-border);">
         <span class="tmpl-ex-trigger-label" style="font-size: 0.88rem; font-weight: 600; ${!selectedEx ? 'color: var(--text-muted);' : 'color: #fff;'}">
           ${escapeHtml(selectedEx ? selectedEx.name : '-- Kies Oefening --')}
@@ -393,7 +393,7 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
     const isHidden = infoBox.style.display === 'none';
     
     if (isHidden) {
-      const currentEx = findExerciseById(hiddenInput.value);
+      const currentEx = resolveExercise({ exerciseId: hiddenInput.value });
       if (currentEx) {
         const catStr = Array.isArray(currentEx.category) ? currentEx.category.join(', ') : currentEx.category;
         
@@ -448,7 +448,7 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
 
       item.innerHTML = `
         <span>${escapeHtml(ex.name)}</span>
-        <span class="exercise-badge" style="${badgeStyle}">${badgeText}</span>
+        <span class="exercise-badge" style="${badgeStyle}">${escapeHtml(badgeText)}</span>
       `;
 
       item.onclick = (e) => {
@@ -524,8 +524,8 @@ function createMasterSetRow(weight, reps) {
   row.style.cssText = 'display: grid; grid-template-columns: 32px 1fr 1fr 32px; gap: 8px; align-items: center; margin-bottom: 6px;';
   row.innerHTML = `
     <span class="set-label" style="text-align: center; font-size: 0.85rem; font-weight: 700; color: var(--text-muted);">1</span>
-    <input type="number" class="tmpl-weight" placeholder="0" value="${weight}" min="0" style="padding: 10px 8px !important; height: 38px !important; line-height: 1; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-weight: 600; outline: none;">
-    <input type="number" class="tmpl-reps" placeholder="0" value="${reps}" min="0" style="padding: 10px 8px !important; height: 38px !important; line-height: 1; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-weight: 600; outline: none;">
+    <input type="number" class="tmpl-weight" placeholder="0" value="${escapeHtml(weight)}" min="0" style="padding: 10px 8px !important; height: 38px !important; line-height: 1; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-weight: 600; outline: none;">
+    <input type="number" class="tmpl-reps" placeholder="0" value="${escapeHtml(reps)}" min="0" style="padding: 10px 8px !important; height: 38px !important; line-height: 1; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-weight: 600; outline: none;">
     <div class="set-action-cell" style="display: flex; justify-content: center; align-items: center; width: 32px; height: 38px;"></div>
   `;
   return row;
@@ -872,7 +872,7 @@ function editMasterTemplate(id) {
   const container = document.getElementById('masterTemplateExercisesContainer');
   container.innerHTML = '';
 
-  target.exercises.forEach(ex => addExerciseToMasterTemplate(ex.exerciseId, ex.sets));
+  target.exercises.forEach(ex => addExerciseToMasterTemplate(ex.exerciseId, ex.sets, ex.name));
 }
 
 function deleteMasterTemplate(id) {

@@ -6,7 +6,7 @@
 import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state, resetActiveWorkoutState } from '../core/state.js';
 import { getWorkoutsHistory, saveWorkoutsHistory, getTemplates, getActiveWorkout, saveActiveWorkout, clearActiveWorkout } from '../core/storage.js';
-import { findExerciseById } from '../data/exercisesData.js';
+import { resolveExercise } from '../data/exercisesData.js';
 import { formatTimerTime, generateUniqueId } from '../core/utils.js';
 import { renderTemplates } from './clientTemplates.js';
 
@@ -66,6 +66,7 @@ export function togglePauseWorkoutTimer(e) {
 function readActiveExercises() {
   return Array.from(document.querySelectorAll('#activeExercisesContainer .active-exercise-block')).map(block => ({
     exerciseId: block.dataset.exerciseId,
+    name: block.dataset.exerciseName,
     sets: Array.from(block.querySelectorAll('.active-set-row-grid')).map(row => ({
       weight: row.querySelector('.act-weight').value,
       reps: row.querySelector('.act-reps').value,
@@ -321,14 +322,15 @@ function openWorkout(template, startTimer, onRenderTemplates) {
   container.innerHTML = '';
 
   template.exercises.forEach(ex => {
-    const exObj = findExerciseById(ex.exerciseId);
-    const exName = exObj ? exObj.name : ex.exerciseId;
+    const exObj = resolveExercise(ex);
+    const exName = exObj.name;
     const catStr = exObj ? (Array.isArray(exObj.category) ? exObj.category.join(', ') : exObj.category) : '';
     const lastSets = getLastPerformance(ex.exerciseId);
 
     const exDiv = document.createElement('div');
     exDiv.className = 'active-exercise-block';
     exDiv.dataset.exerciseId = ex.exerciseId;
+    exDiv.dataset.exerciseName = ex.name || '';
     exDiv.style.cssText = 'background: rgba(255, 255, 255, 0.02); border: 1px solid var(--glass-border); border-radius: 14px; padding: 14px; margin-bottom: 14px;';
 
     const setsContainer = document.createElement('div');
@@ -487,7 +489,7 @@ function createActiveSetRow(setNum, weight, reps, lastInfo, completed = false) {
     <span class="set-label" style="text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">${setNum}</span>
     <input type="number" class="act-weight" value="${escapeHtml(weight)}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
     <input type="number" class="act-reps" value="${escapeHtml(reps)}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
-    <span class="last-perf-compact" style="text-align: center; font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${lastInfo}</span>
+    <span class="last-perf-compact" style="text-align: center; font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(lastInfo)}</span>
     
     <button type="button" class="btn-check-set ${completed ? 'completed' : ''}" style="height: 32px; width: 34px; border-radius: 8px; background: ${completed ? 'var(--gold-accent)' : 'rgba(255, 255, 255, 0.05)'}; border: 1px solid ${completed ? 'var(--gold-accent)' : 'var(--glass-border)'}; color: ${completed ? '#000' : 'var(--text-muted)'}; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: var(--transition);">
       <i class="fa-solid fa-check" style="font-size: 0.8rem;"></i>
@@ -538,7 +540,7 @@ export function finishWorkout(onRenderTemplates) {
       });
     });
 
-    loggedExercises.push({ exerciseId: exId, sets });
+    loggedExercises.push({ exerciseId: exId, name: block.dataset.exerciseName, sets });
   });
 
   syncTimer();

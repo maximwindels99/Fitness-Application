@@ -7,8 +7,9 @@ import { state } from './core/state.js';
 import { 
   initAuth, login, register, logout, toggleAuth, 
   toggleProfileModal, saveProfileChanges, linkCoachByCode,
-  requestPasswordReset, deleteAccount 
+  requestPasswordReset, deleteAccount, refreshCurrentUser, updateProfileUI 
 } from './core/auth.js';
+import { onDataChanged } from './core/storage.js';
 
 // Client Imports
 import { switchClientTab } from './client/clientNav.js';
@@ -158,6 +159,8 @@ document.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.register('sw.js');
   }
 
+  onDataChanged(refreshScreen);
+
   // App opstarten met authenticatiecontrole
   initAuth(authCallbacks);
 });
@@ -169,6 +172,25 @@ const authCallbacks = {
   },
   onCoachLogin: () => switchCoachTab('clients', { onClientsActive: () => renderCoachClientDropdown(onCoachClientSelected) })
 };
+
+/**
+ * Toont nieuwe gegevens op het open tabblad. Wie aan het typen is, wordt niet
+ * onderbroken: dan gebeurt het zodra het invoerveld verlaten wordt.
+ */
+function refreshScreen() {
+  if (!state.currentUser) return;
+  refreshCurrentUser();
+  updateProfileUI();
+
+  const field = document.activeElement;
+  if (field?.matches('input, textarea, select')) {
+    field.addEventListener('blur', () => setTimeout(refreshScreen, 300), { once: true });
+    return;
+  }
+
+  const nav = document.getElementById(state.currentUser.role === 'coach' ? 'coachBottomNav' : 'bottomNav');
+  nav?.querySelector('.bottom-nav-btn.active')?.click();
+}
 
 function bootAuth(type) {
   if (type === 'login') login(authCallbacks);

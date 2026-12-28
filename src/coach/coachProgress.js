@@ -7,7 +7,7 @@ import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory } from '../core/storage.js';
 import { calculate1RM } from '../core/utils.js';
-import { getFullExerciseDatabase, findExerciseById } from '../data/exercisesData.js';
+import { resolveExercise } from '../data/exercisesData.js';
 
 let coachChartInstance = null;
 
@@ -56,11 +56,11 @@ export function renderCoachClientHistory() {
 
     let detailsHTML = '';
     h.exercises.forEach((ex, exIdx) => {
-      const exObj = findExerciseById(ex.exerciseId);
-      const exName = exObj ? exObj.name : ex.exerciseId;
+      const exObj = resolveExercise(ex);
+      const exName = exObj.name;
       
       let setsLines = ex.sets.map((s, i) => 
-        `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">${i + 1} - ${s.weight}kg - ${s.reps} reps</div>`
+        `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">${i + 1} - ${escapeHtml(s.weight)}kg - ${escapeHtml(s.reps)} reps</div>`
       ).join('');
 
       const marginTop = exIdx > 0 ? 'margin-top: 10px;' : '';
@@ -72,7 +72,7 @@ export function renderCoachClientHistory() {
       `;
     });
 
-    const durationInfo = h.duration ? `<span style="font-size:0.85rem; color:var(--gold-accent); font-weight:700;"><i class="fa-regular fa-clock"></i> ${h.duration}</span>` : '';
+    const durationInfo = h.duration ? `<span style="font-size:0.85rem; color:var(--gold-accent); font-weight:700;"><i class="fa-regular fa-clock"></i> ${escapeHtml(h.duration)}</span>` : '';
 
     item.innerHTML = `
       <div style="margin-bottom: 8px;">
@@ -123,16 +123,16 @@ export function updateCoachProgressChart() {
   const history = getWorkoutsHistory();
   const clientHistory = history.filter(h => h.userEmail === state.selectedClientEmail);
 
-  let performedExerciseIds = new Set();
+  const performedExercises = new Map();
   clientHistory.forEach(workout => {
     workout.exercises.forEach(ex => {
       if (ex.sets && ex.sets.some(s => s.weight > 0 || s.reps > 0)) {
-        performedExerciseIds.add(ex.exerciseId);
+        performedExercises.set(ex.exerciseId, ex);
       }
     });
   });
 
-  if (performedExerciseIds.size === 0) {
+  if (performedExercises.size === 0) {
     container.innerHTML = `
       <div class="card card-glass">
         <h3 style="margin-bottom: 15px; color: var(--white); font-weight: 800; font-size: 1.15rem;">Progressie Per Oefening</h3>
@@ -148,10 +148,10 @@ export function updateCoachProgressChart() {
     return;
   }
 
-  const availableExercises = getFullExerciseDatabase().filter(ex => performedExerciseIds.has(ex.id));
+  const availableExercises = [...performedExercises.values()].map(resolveExercise);
   availableExercises.sort((a, b) => a.name.localeCompare(b.name));
 
-  if (!state.selectedCoachExerciseId || !performedExerciseIds.has(state.selectedCoachExerciseId)) {
+  if (!state.selectedCoachExerciseId || !performedExercises.has(state.selectedCoachExerciseId)) {
     state.selectedCoachExerciseId = availableExercises[0] ? availableExercises[0].id : "";
   }
 
@@ -375,6 +375,9 @@ function renderCoachChartData(clientHistory) {
 
     filteredPoints = rawDataPoints.filter(p => p.timestamp >= cutoff.getTime());
   }
+
+  // Workouts zonder betrouwbare 1RM-schatting tellen niet mee in de 1RM-weergave
+  if (state.coachProgressMetric === 'oneRM') filteredPoints = filteredPoints.filter(p => p.oneRM > 0);
 
   // Statistieken invullen
   if (filteredPoints.length > 0) {

@@ -6,7 +6,7 @@
 import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory, saveWorkoutsHistory } from '../core/storage.js';
-import { findExerciseById } from '../data/exercisesData.js';
+import { resolveExercise } from '../data/exercisesData.js';
 
 let currentHistoryLimit = 3;
 
@@ -46,11 +46,11 @@ export function renderHistory() {
 
     let detailsHTML = '';
     h.exercises.forEach((ex, exIndex) => {
-      const exObj = findExerciseById(ex.exerciseId);
-      const exName = exObj ? exObj.name : ex.exerciseId;
+      const exObj = resolveExercise(ex);
+      const exName = exObj.name;
       
       let setsLines = ex.sets.map((s, i) => 
-        `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">Set ${i + 1}: ${s.weight}kg - ${s.reps} reps</div>`
+        `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">Set ${i + 1}: ${escapeHtml(s.weight)}kg - ${escapeHtml(s.reps)} reps</div>`
       ).join('');
 
       const marginTop = exIndex > 0 ? 'margin-top: 12px;' : '';
@@ -62,7 +62,7 @@ export function renderHistory() {
       `;
     });
 
-    const durationInfo = h.duration ? `<span style="font-size:0.85rem; color:var(--gold-accent); font-weight:700;"><i class="fa-regular fa-clock" style="margin-right: 4px;"></i>${h.duration}</span>` : '';
+    const durationInfo = h.duration ? `<span style="font-size:0.85rem; color:var(--gold-accent); font-weight:700;"><i class="fa-regular fa-clock" style="margin-right: 4px;"></i>${escapeHtml(h.duration)}</span>` : '';
 
     item.innerHTML = `
       <div style="margin-bottom: 12px;">
@@ -185,8 +185,8 @@ export function openEditHistoryModal(id) {
   container.innerHTML = '';
 
   workout.exercises.forEach((ex) => {
-    const exObj = findExerciseById(ex.exerciseId);
-    const exName = exObj ? exObj.name : ex.exerciseId;
+    const exObj = resolveExercise(ex);
+    const exName = exObj.name;
 
     const block = document.createElement('div');
     block.className = 'template-exercise-item';
@@ -197,8 +197,8 @@ export function openEditHistoryModal(id) {
       setsRows += `
         <div class="tmpl-set-row-grid" style="display: grid; grid-template-columns: 35px 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 6px;">
           <span class="set-label">${sIdx + 1}</span>
-          <input type="number" class="edit-hist-weight" value="${s.weight}" min="0" placeholder="kg" style="padding: 8px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 6px; text-align: center;">
-          <input type="number" class="edit-hist-reps" value="${s.reps}" min="0" placeholder="reps" style="padding: 8px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 6px; text-align: center;">
+          <input type="number" class="edit-hist-weight" value="${escapeHtml(s.weight)}" min="0" placeholder="kg" style="padding: 8px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 6px; text-align: center;">
+          <input type="number" class="edit-hist-reps" value="${escapeHtml(s.reps)}" min="0" placeholder="reps" style="padding: 8px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 6px; text-align: center;">
         </div>
       `;
     });

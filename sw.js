@@ -1,9 +1,9 @@
 // ==========================================================================
-// SERVICE WORKER: eerst het netwerk, zonder verbinding de bewaarde kopie
+// SERVICE WORKER: eerst het netwerk, bij geen of traag internet de bewaarde kopie
 // Voeg nieuwe bestanden toe aan APP_FILES.
 // ==========================================================================
 
-const CACHE = 'aqm-v5';
+const CACHE = 'aqm-v6';
 const APP_FILES = [
   'src/config.js',
   'src/core/supabase.js',
@@ -38,6 +38,11 @@ const APP_FILES = [
   'src/core/utils.js',
   'src/data/exercisesData.js'
 ];
+const PAGE_TIMEOUT = 3000;
+
+// Pagina's die door traag internet uit de kopie kwamen. Hun andere bestanden komen
+// daar ook uit, zodat er nooit oude en nieuwe bestanden door elkaar lopen.
+const cachedPages = new Set();
 const CDN_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 
 self.addEventListener('install', (event) => {
@@ -57,15 +62,31 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || (url.origin !== location.origin && !CDN_HOSTS.includes(url.hostname))) return;
 
-  event.respondWith(
-    fetch(request)
-      .then(response => {
-        if (response.ok || response.type === 'opaque') {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request))
-  );
+  const fromNetwork = fetch(request).then(response => {
+    if (response.ok || response.type === 'opaque') {
+      const copy = response.clone();
+      caches.open(CACHE).then(cache => cache.put(request, copy));
+    }
+    return response;
+  });
+
+  event.respondWith(respond(event, fromNetwork));
+  event.waitUntil(fromNetwork.catch(() => {}));
 });
+
+async function respond({ request, clientId, resultingClientId }, fromNetwork) {
+  const isPage = request.mode === 'navigate';
+  const cached = await caches.match(request, { ignoreSearch: isPage });
+
+  if (!cached) return fromNetwork;
+  if (cachedPages.has(clientId) && !isPage) return cached;
+
+  const useCache = () => {
+    if (isPage) cachedPages.add(resultingClientId);
+    return cached;
+  };
+  const answers = [fromNetwork.catch(useCache)];
+  if (isPage) answers.push(new Promise(resolve => setTimeout(resolve, PAGE_TIMEOUT)).then(() => null));
+
+  return (await Promise.race(answers)) || useCache();
+}
