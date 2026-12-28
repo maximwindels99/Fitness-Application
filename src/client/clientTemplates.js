@@ -27,7 +27,7 @@ export function renderTemplates() {
         </div>
         <h4 style="margin: 0 0 6px 0; color: var(--white); font-size: 1.1rem; font-weight: 700;">Geen Workoutschema's</h4>
         
-        <button type="button" id="emptyStateCreateBtn" class="btn-primary" style="margin: 16px 0 14px 0; padding: 12px 22px; font-weight: 700; border-radius: 12px; width: 100%; max-width: 260px;">
+        <button type="button" id="emptyStateCreateBtn" class="btn-primary" style="margin: 16px 0 14px 0; padding: 17px 24px; font-size: 1.08rem; font-weight: 700; border-radius: 14px; width: 100%; max-width: 320px;">
           + Maak zelf een schema
         </button>
 

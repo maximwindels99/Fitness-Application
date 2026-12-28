@@ -87,6 +87,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('closeProfileModalBtn')?.addEventListener('click', toggleProfileModal);
   document.getElementById('saveProfileBtn')?.addEventListener('click', saveProfileChanges);
   document.getElementById('btnLinkCoachCode')?.addEventListener('click', linkCoachByCode);
+  initNumberFieldNavigation();
+
   document.getElementById('inputCoachCode')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') linkCoachByCode();
   });
@@ -183,3 +185,31 @@ function onCoachClientSelected(clientEmail) {
 window.setClientProgressMetric = setClientProgressMetric;
 window.setProgressFilter = setProgressFilter;
 window.setCoachProgressMetric = setCoachProgressMetric;
+
+/**
+ * Enter in een getalveld springt naar het volgende getalveld.
+ */
+function initNumberFieldNavigation() {
+  const numberField = 'input[type="number"]';
+
+  // Toont "volgende" op de entertoets van het gsm-toetsenbord
+  document.addEventListener('focusin', (e) => {
+    if (e.target.matches(numberField)) e.target.enterKeyHint = 'next';
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches(numberField)) return;
+    e.preventDefault();
+
+    const area = e.target.closest('.modal-card, .card, main') || document;
+    const fields = [...area.querySelectorAll(numberField)].filter(field => field.offsetParent && !field.disabled);
+    const next = fields[fields.indexOf(e.target) + 1];
+
+    if (next) {
+      next.focus();
+      next.select();
+    } else {
+      e.target.blur();
+    }
+  });
+}

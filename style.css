@@ -245,6 +245,29 @@ body {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Datumvelden tonen altijd een waarde: label vast bovenaan, tekst links */
+.floating-group label.static-label {
+  top: 6px !important;
+  transform: scale(0.75) !important;
+  transform-origin: left top;
+  color: var(--gold-accent);
+  font-weight: 600;
+}
+
+.floating-group input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  height: 52px;
+  text-align: left;
+}
+
+.floating-group input[type="date"]::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
 .floating-group textarea ~ label {
   top: 18px;
   transform: none;
@@ -552,7 +575,7 @@ body {
   right: 0;
   width: 100%;
   max-width: 100%;
-  height: 64px;
+  height: 76px;
   background: #0F1522 !important;
   border-top: 1px solid var(--glass-border) !important;
   border-left: none !important;
@@ -562,7 +585,7 @@ body {
   display: flex !important;
   align-items: center !important;
   justify-content: space-around !important;
-  padding: 0 8px !important;
+  padding: 0 8px 12px 8px !important;
   z-index: 1000;
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.4) !important;
   backdrop-filter: none !important;
@@ -639,7 +662,7 @@ main {
   height: calc(100vh - 64px);
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0 16px 85px 16px;
+  padding: 0 16px 97px 16px;
   z-index: 1;
   max-width: 600px;
   width: 100%;
@@ -689,7 +712,7 @@ main {
 
 .fab-btn {
   position: fixed;
-  bottom: 80px;
+  bottom: 92px;
   right: 18px;
   width: 48px;
   height: 48px;

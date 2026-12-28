@@ -3,7 +3,7 @@
 // Voeg nieuwe bestanden toe aan APP_FILES.
 // ==========================================================================
 
-const CACHE = 'aqm-v2';
+const CACHE = 'aqm-v5';
 const APP_FILES = [
   'src/config.js',
   'src/core/supabase.js',
@@ -11,6 +11,7 @@ const APP_FILES = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
   './',
   'index.html',
+  'privacy.html',
   'style.css',
   'manifest.webmanifest',
   'Images/icon.png',

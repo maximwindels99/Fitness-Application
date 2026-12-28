@@ -1,6 +1,6 @@
 // ==========================================================================
 // EXERCISES DATA MODULE
-// Standaard (50 oefeningen) en custom oefeningen databank met verwijder-ondersteuning
+// Standaard (53 oefeningen) en custom oefeningen databank met verwijder-ondersteuning
 // ==========================================================================
 
 import { getCustomExercises, getHiddenExerciseIds, removeExercise } from '../core/storage.js';
@@ -368,6 +368,29 @@ export const DEFAULT_EXERCISES = [
     category: ['Schouders', 'Armen', 'Core', 'Conditie'], 
     instructions: 'Maak krachtige golven in het dikke touw door je armen snel op en neer te bewegen.',
     videoUrl: 'https://www.youtube.com/results?search_query=Battle+Ropes'
+  },
+
+  // EXTRA
+  { 
+    id: 'ex_hip_adductor_machine', 
+    name: 'Hip Adductor Machine', 
+    category: ['Benen', 'Adductoren'], 
+    instructions: 'Ga goed tegen de rugsteun zitten met de kussens aan de binnenkant van je knieën, zo ver gespreid als comfortabel is. Knijp je benen rustig naar elkaar toe en adem uit. Laat ze daarna gecontroleerd terug openen. Begin met een licht gewicht.',
+    videoUrl: 'https://www.youtube.com/results?search_query=Hip+Adductor+Machine'
+  },
+  { 
+    id: 'ex_landmine_deadlift', 
+    name: 'Landmine Deadlift', 
+    category: ['Hamstrings', 'Billen', 'Onderrug'], 
+    instructions: 'Sta met je voeten op heupbreedte en neem het uiteinde van de stang met beide handen vast. Buig vanuit heupen en knieën met een neutrale rug en je armen gestrekt. Duw door je voeten, breng je heupen naar voren en kom rechtop. Zak daarna gecontroleerd.',
+    videoUrl: 'https://www.youtube.com/results?search_query=Landmine+Deadlift'
+  },
+  { 
+    id: 'ex_close_grip_cable_row', 
+    name: 'Close-Grip Cable Row', 
+    category: ['Rug', 'Lats', 'Middenrug', 'Biceps'], 
+    instructions: 'Ga rechtop zitten met je voeten op de steunen, je knieën licht gebogen en de smalle handgreep vast. Trek de greep naar je buik met je ellebogen dicht langs je lichaam en knijp je schouderbladen samen. Strek je armen rustig terug, zonder te zwaaien.',
+    videoUrl: 'https://www.youtube.com/results?search_query=Close+Grip+Seated+Cable+Row'
   }
 ];
 
