@@ -4,12 +4,11 @@
 // ==========================================================================
 
 import { state } from './core/state.js';
-import { getUsers } from './core/storage.js';
 import { 
   initAuth, login, register, logout, toggleAuth, 
-  toggleProfileModal, saveProfileChanges, linkCoachByCode, updateProfileUI 
+  toggleProfileModal, saveProfileChanges, linkCoachByCode,
+  requestPasswordReset, deleteAccount 
 } from './core/auth.js';
-import { generateRandomMockData } from './data/mockData.js';
 
 // Client Imports
 import { switchClientTab } from './client/clientNav.js';
@@ -64,13 +63,6 @@ document.addEventListener('DOMContentLoaded', () => {
     bootAuth('register');
   });
 
-  // Enkel bij een lege installatie: testdata aanbieden vóór het inloggen
-  const loadDemoBtn = document.getElementById('loadDemoDataBtn');
-  if (loadDemoBtn && getUsers().length === 0) {
-    loadDemoBtn.style.display = 'block';
-    loadDemoBtn.addEventListener('click', generateRandomMockData);
-  }
-
   document.getElementById('toRegisterLink')?.addEventListener('click', (e) => {
     e.preventDefault();
     toggleAuth('register');
@@ -99,7 +91,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Enter') linkCoachByCode();
   });
   document.getElementById('logoutBtn')?.addEventListener('click', logout);
-  document.getElementById('resetMockDataBtn')?.addEventListener('click', generateRandomMockData);
+  document.getElementById('deleteAccountBtn')?.addEventListener('click', deleteAccount);
+  document.getElementById('forgotPasswordLink')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    requestPasswordReset();
+  });
 
   // ------------------------------------------------------------------------
   // CLIENT NAVIGATION & ACTIONS
@@ -162,8 +158,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // App opstarten met authenticatiecontrole
   initAuth(authCallbacks);
-
-  updateProfileUI();
 });
 
 const authCallbacks = {

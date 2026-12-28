@@ -3,7 +3,7 @@
 // Standaard (50 oefeningen) en custom oefeningen databank met verwijder-ondersteuning
 // ==========================================================================
 
-import { getCustomExercises, saveCustomExercises } from '../core/storage.js';
+import { getCustomExercises, getHiddenExerciseIds, removeExercise } from '../core/storage.js';
 
 export const DEFAULT_EXERCISES = [
   // BORST
@@ -372,27 +372,11 @@ export const DEFAULT_EXERCISES = [
 ];
 
 /**
- * Haalt de lijst op van verwijderde (verborgen) oefening IDs.
- */
-export function getDeletedExerciseIds() {
-  return JSON.parse(localStorage.getItem('aqm_deleted_exercise_ids') || '[]');
-}
-
-/**
- * Markeert een oefening als verwijderd in localStorage.
+ * Verwijdert een oefening (standaardoefeningen worden verborgen).
  */
 export function deleteExerciseById(id) {
-  const strId = String(id);
-  const deleted = getDeletedExerciseIds();
-  
-  if (!deleted.includes(strId)) {
-    deleted.push(strId);
-    localStorage.setItem('aqm_deleted_exercise_ids', JSON.stringify(deleted));
-  }
-
-  // Verwijder ook uit de custom oefeningenlijst
-  let customList = getCustomExercises().filter(ex => String(ex.id) !== strId);
-  saveCustomExercises(customList);
+  const isStandard = DEFAULT_EXERCISES.some(ex => ex.id === String(id));
+  removeExercise(id, isStandard);
 }
 
 /**
@@ -400,13 +384,11 @@ export function deleteExerciseById(id) {
  * gefilterd op verwijderde items.
  */
 export function getFullExerciseDatabase() {
-  const deletedIds = getDeletedExerciseIds();
-  const customEx = getCustomExercises().filter(ex => !deletedIds.includes(String(ex.id)));
+  const hiddenIds = new Set(getHiddenExerciseIds());
+  const customEx = getCustomExercises();
   // Een bewerkte standaardoefening (zelfde id) vervangt het origineel
-  const overriddenIds = new Set(customEx.map(ex => String(ex.id)));
-  const defaultEx = DEFAULT_EXERCISES.filter(ex => 
-    !deletedIds.includes(String(ex.id)) && !overriddenIds.has(String(ex.id))
-  );
+  const overriddenIds = new Set(customEx.map(ex => ex.id));
+  const defaultEx = DEFAULT_EXERCISES.filter(ex => !hiddenIds.has(ex.id) && !overriddenIds.has(ex.id));
 
   return [...defaultEx, ...customEx];
 }
@@ -417,20 +399,4 @@ export function getFullExerciseDatabase() {
 export function findExerciseById(id) {
   const all = getFullExerciseDatabase();
   return all.find(ex => String(ex.id) === String(id)) || null;
-}
-
-/**
- * Voegt een nieuwe custom oefening toe aan de databank.
- */
-export function addCustomExercise(newEx) {
-  let customList = getCustomExercises();
-  customList.push(newEx);
-  saveCustomExercises(customList);
-}
-
-/**
- * Overschrijft de custom oefeningenlijst.
- */
-export function saveCustomExerciseList(list) {
-  saveCustomExercises(list);
 }

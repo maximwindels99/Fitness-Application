@@ -5,7 +5,9 @@
 
 import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
-import { getUsers, saveUsers } from '../core/storage.js';
+import { getUsers, sync } from '../core/storage.js';
+import { supabase } from '../core/supabase.js';
+import { showAlert } from '../components/alert.js';
 import { renderCoachClientHistory, updateCoachProgressChart } from './coachProgress.js';
 import { renderCoachClientTemplates } from './coachTemplates.js';
 
@@ -231,19 +233,17 @@ function confirmUnlinkClient(client) {
     confirmModal.style.display = 'none';
   };
 
-  okBtn.onclick = () => {
-    let users = getUsers();
-    const idx = users.findIndex(u => u.email.toLowerCase() === client.email.toLowerCase());
-    
-    if (idx !== -1) {
-      delete users[idx].linkedCoachId;
-      delete users[idx].linkedCoachCode;
-      delete users[idx].linkedCoachEmail;
-      saveUsers(users);
+  okBtn.onclick = async () => {
+    confirmModal.style.display = 'none';
 
-      confirmModal.style.display = 'none';
-      renderCoachModalClientsList();
-      renderCoachClientDropdown();
+    const { error } = await supabase.rpc('unlink_coach', { client: client.id });
+    if (error) {
+      showAlert('Niet Gelukt', 'Ontkoppelen is niet gelukt. Controleer je verbinding en probeer opnieuw.');
+      return;
     }
+
+    await sync();
+    renderCoachModalClientsList();
+    renderCoachClientDropdown();
   };
 }

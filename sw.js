@@ -3,8 +3,12 @@
 // Voeg nieuwe bestanden toe aan APP_FILES.
 // ==========================================================================
 
-const CACHE = 'aqm-v1';
+const CACHE = 'aqm-v2';
 const APP_FILES = [
+  'src/config.js',
+  'src/core/supabase.js',
+  'https://cdn.jsdelivr.net/npm/chart.js',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
   './',
   'index.html',
   'style.css',
@@ -27,14 +31,11 @@ const APP_FILES = [
   'src/coach/coachProgress.js',
   'src/coach/coachTemplates.js',
   'src/components/alert.js',
-  'src/components/modal.js',
-  'src/components/timer.js',
   'src/core/auth.js',
   'src/core/state.js',
   'src/core/storage.js',
   'src/core/utils.js',
-  'src/data/exercisesData.js',
-  'src/data/mockData.js'
+  'src/data/exercisesData.js'
 ];
 const CDN_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 

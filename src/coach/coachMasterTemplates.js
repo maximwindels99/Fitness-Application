@@ -5,13 +5,14 @@
 
 import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state } from '../core/state.js';
-import { getTemplates, saveTemplates, getUsers } from '../core/storage.js';
+import { getTemplates, saveTemplates, getUsers, getMasterTemplates, saveMasterTemplates, flush } from '../core/storage.js';
+import { supabase } from '../core/supabase.js';
 import { getFullExerciseDatabase, findExerciseById } from '../data/exercisesData.js';
 
-let masterTemplates = JSON.parse(localStorage.getItem('aqm_master_templates') || '[]');
+let masterTemplates = [];
 
 function saveMasterTemplatesToStorage() {
-  localStorage.setItem('aqm_master_templates', JSON.stringify(masterTemplates));
+  saveMasterTemplates(masterTemplates);
 }
 
 /**
@@ -70,6 +71,7 @@ export function renderCoachMasterTemplatesList() {
   if (!container) return;
 
   initMasterTemplatesFilterListeners();
+  masterTemplates = getMasterTemplates();
 
   const currentCoachEmail = state.currentUser?.email || '';
   const currentCoachId = state.currentUser?.coachId || '';
@@ -602,6 +604,8 @@ export function saveCoachMasterTemplate() {
   const coachEmail = state.currentUser?.email || '';
   const coachId = state.currentUser?.coachId || '';
 
+  masterTemplates = getMasterTemplates();
+
   if (editingId) {
     const index = masterTemplates.findIndex(t => String(t.id) === String(editingId));
     if (index !== -1) {
@@ -815,55 +819,30 @@ function openShareMasterModal(template) {
     modal.style.display = 'none';
   };
 
-  okBtn.onclick = () => {
-    const rawInput = document.getElementById('targetCoachIdentifierInput')?.value.trim();
-    if (!rawInput) {
+  okBtn.onclick = async () => {
+    const recipient = document.getElementById('targetCoachIdentifierInput')?.value.trim();
+    if (!recipient) {
       showCustomAlert("Ongeldige Invoer", "Vul a.u.b. een Coach ID of e-mailadres in.");
       return;
     }
 
-    const allUsers = getUsers();
-    const targetInputUpper = rawInput.toUpperCase();
-    const targetInputLower = rawInput.toLowerCase();
-
-    const targetCoach = allUsers.find(u => 
-      u.role === 'coach' && (
-        (u.coachId && u.coachId.toUpperCase() === targetInputUpper) || 
-        (u.email && u.email.toLowerCase() === targetInputLower)
-      )
-    );
-
-    if (!targetCoach) {
-      showCustomAlert("Coach Niet Gevonden", "Geen actieve coach gevonden met deze Coach-ID of e-mailadres.");
-      return;
-    }
-
-    if (targetCoach.email === state.currentUser?.email) {
-      showCustomAlert("Actie Niet Mogelijk", "Je kunt geen schema met jezelf delen.");
-      return;
-    }
-
-    const currentCoachName = state.currentUser?.firstName ? `${state.currentUser.firstName} ${state.currentUser.lastName}` : state.currentUser?.email;
-
-    masterTemplates.push({
-      id: Date.now(),
-      coachEmail: targetCoach.email,
-      coachId: targetCoach.coachId || '',
-      sharedByCoachEmail: state.currentUser?.email || '',
-      sharedByCoachName: currentCoachName,
-      name: template.name.replace(/\s*\(Gedeeld\)/gi, ''),
-      exercises: JSON.parse(JSON.stringify(template.exercises))
-    });
-
-    saveMasterTemplatesToStorage();
+    // Het schema moet eerst op de server staan voor het gedeeld kan worden
+    await flush();
+    const { data, error } = await supabase.rpc('share_master_template', { template: template.id, recipient });
     modal.style.display = 'none';
 
-    const targetName = targetCoach.firstName ? `${targetCoach.firstName} ${targetCoach.lastName}` : targetCoach.email;
-    showCustomAlert("Schema Gedeeld", `Een kopie van "${template.name}" is succesvol overgedragen aan ${targetName}!`);
+    if (error) {
+      showCustomAlert("Niet Gelukt", "Delen is niet gelukt. Controleer je verbinding en probeer opnieuw.");
+    } else if (!data) {
+      showCustomAlert("Coach Niet Gevonden", "Geen andere coach gevonden met deze Coach-ID of dit e-mailadres.");
+    } else {
+      showCustomAlert("Schema Gedeeld", `Een kopie van "${template.name}" is succesvol gedeeld!`);
+    }
   };
 }
 
 function duplicateMasterTemplate(id) {
+  masterTemplates = getMasterTemplates();
   const target = masterTemplates.find(t => String(t.id) === String(id));
   if (!target) return;
 
@@ -882,6 +861,7 @@ function duplicateMasterTemplate(id) {
 }
 
 function editMasterTemplate(id) {
+  masterTemplates = getMasterTemplates();
   const target = masterTemplates.find(t => String(t.id) === String(id));
   if (!target) return;
 
@@ -897,7 +877,7 @@ function editMasterTemplate(id) {
 
 function deleteMasterTemplate(id) {
   showCustomConfirm("Master Schema Verwijderen", "Weet je zeker dat je dit master schema wilt verwijderen uit je bibliotheek?", () => {
-    masterTemplates = masterTemplates.filter(t => String(t.id) !== String(id));
+    masterTemplates = getMasterTemplates().filter(t => String(t.id) !== String(id));
     saveMasterTemplatesToStorage();
     renderCoachMasterTemplatesList();
   });

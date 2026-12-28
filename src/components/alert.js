@@ -23,3 +23,21 @@ export function showAlert(title, text) {
     okBtn.innerText = 'Verder';
   };
 }
+
+export function showConfirm(title, text, onConfirm) {
+  const modal = document.getElementById('customConfirmModal');
+  if (!modal) return;
+
+  document.getElementById('confirmModalTitle').innerText = title;
+  document.getElementById('confirmModalText').innerText = text;
+  document.getElementById('confirmModalCancelBtn').style.display = 'inline-block';
+  modal.style.display = 'flex';
+
+  document.getElementById('confirmModalCancelBtn').onclick = () => {
+    modal.style.display = 'none';
+  };
+  document.getElementById('confirmModalOkBtn').onclick = () => {
+    modal.style.display = 'none';
+    onConfirm();
+  };
+}

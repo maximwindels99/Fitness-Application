@@ -1,392 +1,337 @@
 // ==========================================================================
-// AUTHENTICATIE & PROFIEL MODULE (VOLLEDIG BESTAND)
-// Beheert inloggen, registreren, uitloggen en profielbeheer (< 200 regels)
+// AUTHENTICATIE & PROFIEL MODULE
+// Inloggen, registreren en profielbeheer via Supabase Auth
 // ==========================================================================
 
-import { showAlert } from '../components/alert.js';
 import { state } from './state.js';
-import { getUsers, saveUsers, getCurrentUserEmail, setCurrentUserEmail, renameUserEmail } from './storage.js';
+import { supabase, isPasswordRecovery, linkError } from './supabase.js';
+import { openStore, closeStore, sync, flush, getUsers, hasPendingChanges, clearActiveWorkout } from './storage.js';
+import { showAlert, showConfirm } from '../components/alert.js';
 import { renderCoachModalClientsList } from '../coach/coachClients.js';
 
+const LAST_USER_KEY = 'aqm_last_user_id';
+const MIN_PASSWORD = 6;
+const appUrl = () => location.origin + location.pathname;
+const value = (id) => document.getElementById(id)?.value.trim() || '';
+
 /**
- * Controleert de sessiestatus bij het opstarten van de app.
+ * Vertaalt de meest voorkomende foutmeldingen van Supabase.
  */
-export function checkAuthState(callbacks = {}) {
-  const users = getUsers();
-  const savedEmail = getCurrentUserEmail();
-
-  if (savedEmail) {
-    const user = users.find(u => u.email.toLowerCase() === savedEmail.toLowerCase());
-    if (user) {
-      state.currentUser = user;
-      showAppUI();
-      updateProfileUI();
-
-      if (user.role === 'coach' && typeof callbacks.onCoachLogin === 'function') {
-        callbacks.onCoachLogin();
-      } else if (user.role === 'client' && typeof callbacks.onClientLogin === 'function') {
-        callbacks.onClientLogin();
-      }
-      return;
-    }
-  }
-
-  showAuthModal();
+function explain(error) {
+  const messages = {
+    invalid_credentials: 'E-mailadres of wachtwoord klopt niet.',
+    email_not_confirmed: 'Bevestig eerst je e-mailadres via de link die we je stuurden.',
+    user_already_exists: 'Er bestaat al een account met dit e-mailadres.',
+    email_exists: 'Er bestaat al een account met dit e-mailadres.',
+    weak_password: `Kies een sterker wachtwoord van minstens ${MIN_PASSWORD} tekens.`,
+    same_password: 'Kies een ander wachtwoord dan je huidige.',
+    email_address_invalid: 'Dit e-mailadres wordt niet aanvaard.',
+    email_address_not_authorized: 'Naar dit adres kan nog geen e-mail verstuurd worden.',
+    over_email_send_rate_limit: 'Er zijn te veel e-mails verstuurd. Probeer het later opnieuw.'
+  };
+  if (!navigator.onLine || error.status === 0) return 'Geen verbinding. Controleer je internet en probeer opnieuw.';
+  return messages[error.code] || error.message;
 }
 
 /**
- * Initialiseert de authenticatie.
+ * Laadt de gegevens van de gebruiker en opent de juiste weergave.
  */
-export function initAuth(callbacks = {}) {
-  checkAuthState(callbacks);
+async function startSession(userId, callbacks) {
+  openStore(userId);
+  const online = await sync();
+  const user = getUsers().find(u => u.id === userId);
 
-  const btnUnlink = document.getElementById('btnUnlinkCoach');
-  if (btnUnlink) {
-    btnUnlink.addEventListener('click', unlinkCoach);
-  }
-
-  // Luister naar het sluiten van de gekoppelde sporters modal
-  const closeLinkedBtn = document.getElementById('closeLinkedClientsModalBtn');
-  if (closeLinkedBtn) {
-    closeLinkedBtn.addEventListener('click', () => {
-      const linkedClientsModal = document.getElementById('linkedClientsModal');
-      if (linkedClientsModal) linkedClientsModal.style.display = 'none';
-    });
-  }
-}
-
-/**
- * Werkt de gebruikersnaam in de header bij met de voornaam van de ingelogde gebruiker.
- */
-export function updateProfileUI() {
-  const profileTrigger = document.getElementById('profileModalTrigger');
-  if (!profileTrigger) return;
-
-  const nameSpan = profileTrigger.querySelector('span') || document.getElementById('userHeaderFirstName');
-
-  if (!state.currentUser) {
-    if (nameSpan) nameSpan.innerText = 'Inloggen';
+  if (!user) {
+    if (online) await supabase.auth.signOut({ scope: 'local' });
+    showAuthModal();
+    showAlert('Niet Gelukt', 'Je gegevens konden niet geladen worden. Probeer opnieuw.');
     return;
   }
 
-  const firstName = state.currentUser.firstName || (state.currentUser.name ? state.currentUser.name.split(' ')[0] : 'Sporter');
-  
-  if (nameSpan) {
-    nameSpan.innerText = firstName;
+  localStorage.setItem(LAST_USER_KEY, userId);
+  state.currentUser = user;
+  showAppUI();
+  updateProfileUI();
+
+  if (user.role === 'coach') callbacks.onCoachLogin?.();
+  else callbacks.onClientLogin?.();
+}
+
+export async function initAuth(callbacks = {}) {
+  document.getElementById('btnUnlinkCoach')?.addEventListener('click', unlinkCoach);
+  document.getElementById('closeLinkedClientsModalBtn')?.addEventListener('click', () => {
+    document.getElementById('linkedClientsModal').style.display = 'none';
+  });
+
+  const { data, error } = await supabase.auth.getSession();
+  // Zonder verbinding kan een verlopen sessie niet vernieuwd worden: gebruik de lokale kopie
+  const offline = !navigator.onLine || error?.name === 'AuthRetryableFetchError';
+  const userId = data.session?.user.id || (offline && localStorage.getItem(LAST_USER_KEY));
+
+  if (!userId) {
+    showAuthModal();
+    if (linkError) showAlert('Link Niet Geldig', 'Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.');
+    return;
+  }
+
+  await startSession(userId, callbacks);
+
+  if (isPasswordRecovery) {
+    toggleProfileModal();
+    showAlert('Nieuw Wachtwoord', 'Vul onderaan een nieuw wachtwoord in en klik op Opslaan.');
   }
 }
 
-/**
- * Handelt het inloggen van een gebruiker af.
- */
-export function login(callbacks = {}) {
-  const emailInput = document.getElementById('loginEmail');
-  const passInput = document.getElementById('loginPassword');
+export function updateProfileUI() {
+  const nameSpan = document.getElementById('userHeaderFirstName');
+  if (nameSpan) nameSpan.innerText = state.currentUser?.firstName || 'Sporter';
+}
 
-  const email = emailInput?.value.trim().toLowerCase();
-  const password = passInput?.value.trim();
+export async function login(callbacks = {}) {
+  const email = value('loginEmail').toLowerCase();
+  const password = value('loginPassword');
 
   if (!email || !password) {
     showAlert('Gegevens Ontbreken', 'Vul je e-mailadres en wachtwoord in.');
     return;
   }
 
-  const users = getUsers();
-  const user = users.find(u => u.email.toLowerCase() === email && u.password === password);
-
-  if (!user) {
-    showAlert('Inloggen Mislukt', 'E-mailadres of wachtwoord klopt niet.');
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    showAlert('Inloggen Mislukt', explain(error));
     return;
   }
 
-  state.currentUser = user;
-  setCurrentUserEmail(user.email);
-
-  if (emailInput) emailInput.value = '';
-  if (passInput) passInput.value = '';
-
-  showAppUI();
-  updateProfileUI();
-
-  if (user.role === 'coach' && typeof callbacks.onCoachLogin === 'function') {
-    callbacks.onCoachLogin();
-  } else if (user.role === 'client' && typeof callbacks.onClientLogin === 'function') {
-    callbacks.onClientLogin();
-  }
+  document.getElementById('loginEmail').value = '';
+  document.getElementById('loginPassword').value = '';
+  await startSession(data.user.id, callbacks);
 }
 
-/**
- * Handelt het registreren van een nieuwe gebruiker af.
- */
-export function register(callbacks = {}) {
-  const firstName = document.getElementById('regFirstName')?.value.trim();
-  const lastName = document.getElementById('regLastName')?.value.trim();
-  const dob = document.getElementById('regDob')?.value;
-  const email = document.getElementById('regEmail')?.value.trim().toLowerCase();
-  const password = document.getElementById('regPassword')?.value.trim();
-  
-  const roleRadio = document.querySelector('input[name="regRoleRadio"]:checked');
-  const role = roleRadio ? roleRadio.value : 'client';
+export async function register(callbacks = {}) {
+  const firstName = value('regFirstName');
+  const lastName = value('regLastName');
+  const dob = value('regDob');
+  const email = value('regEmail').toLowerCase();
+  const password = value('regPassword');
+  const role = document.querySelector('input[name="regRoleRadio"]:checked')?.value || 'client';
 
   if (!firstName || !lastName || !dob || !email || !password) {
     showAlert('Gegevens Ontbreken', 'Vul alle velden in om een account te maken.');
     return;
   }
-
   if (!document.getElementById('regEmail').validity.valid) {
     showAlert('Ongeldig E-mailadres', 'Controleer of je e-mailadres juist geschreven is.');
     return;
   }
-
-  let users = getUsers();
-  if (users.some(u => u.email.toLowerCase() === email)) {
-    showAlert('E-mailadres In Gebruik', 'Er bestaat al een account met dit e-mailadres.');
+  if (password.length < MIN_PASSWORD) {
+    showAlert('Wachtwoord Te Kort', `Kies een wachtwoord van minstens ${MIN_PASSWORD} tekens.`);
     return;
   }
 
-  const newUser = {
-    firstName,
-    lastName,
-    name: `${firstName} ${lastName}`,
-    dob,
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    role,
-    coachId: role === 'coach' ? `COACH-${Math.floor(1000 + Math.random() * 9000)}` : null,
-    linkedCoachId: null
-  };
+    options: {
+      emailRedirectTo: appUrl(),
+      data: { first_name: firstName, last_name: lastName, dob, role }
+    }
+  });
 
-  users.push(newUser);
-  saveUsers(users);
-
-  state.currentUser = newUser;
-  setCurrentUserEmail(newUser.email);
-
-  showAppUI();
-  updateProfileUI();
-
-  if (role === 'coach' && typeof callbacks.onCoachLogin === 'function') {
-    callbacks.onCoachLogin();
-  } else if (role === 'client' && typeof callbacks.onClientLogin === 'function') {
-    callbacks.onClientLogin();
+  if (error) {
+    showAlert('Registreren Mislukt', explain(error));
+    return;
   }
+
+  if (data.session) {
+    await startSession(data.user.id, callbacks);
+    return;
+  }
+
+  toggleAuth('login');
+  showAlert('Bevestig Je E-mailadres', `We stuurden een link naar ${email}. Klik erop en log daarna in. Heb je al een account met dit adres, dan krijg je geen nieuwe mail.`);
 }
 
-/**
- * Logt de huidige gebruiker uit.
- */
-export function logout() {
-  state.currentUser = null;
-  setCurrentUserEmail('');
+export async function requestPasswordReset() {
+  const email = value('loginEmail').toLowerCase();
+  if (!email) {
+    showAlert('E-mailadres Nodig', 'Vul eerst je e-mailadres in en klik dan opnieuw op "Wachtwoord vergeten?".');
+    return;
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+  if (error) showAlert('Niet Gelukt', explain(error));
+  else showAlert('Controleer Je Mail', 'Als er een account bestaat met dit adres, krijg je een link om een nieuw wachtwoord te kiezen.');
+}
+
+async function leave(options) {
+  localStorage.removeItem(LAST_USER_KEY);
+  closeStore(options);
+  await supabase.auth.signOut({ scope: 'local' });
   location.reload();
 }
 
-/**
- * Schakelt tussen inloggen en registreren.
- */
-export function toggleAuth(targetView) {
-  const loginForm = document.getElementById('loginCard');
-  const regForm = document.getElementById('registerCard');
+export async function logout() {
+  await flush();
 
-  if (targetView === 'register') {
-    if (loginForm) loginForm.style.display = 'none';
-    if (regForm) regForm.style.display = 'block';
-  } else {
-    if (loginForm) loginForm.style.display = 'block';
-    if (regForm) regForm.style.display = 'none';
+  if (hasPendingChanges()) {
+    showConfirm('Nog Niet Verzonden', 'Sommige wijzigingen zijn nog niet verzonden. Ze blijven op dit toestel tot je opnieuw inlogt.', () => leave());
+    return;
   }
+  await leave();
+}
+
+export function deleteAccount() {
+  showConfirm('Account Verwijderen', 'Je account en al je gegevens worden definitief gewist. Dit kan niet ongedaan gemaakt worden.', async () => {
+    const email = state.currentUser.email;
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) {
+      showAlert('Niet Gelukt', explain(error));
+      return;
+    }
+    clearActiveWorkout(email);
+    await leave({ discardQueue: true });
+  });
+}
+
+export function toggleAuth(targetView) {
+  document.getElementById('loginCard').style.display = targetView === 'register' ? 'none' : 'block';
+  document.getElementById('registerCard').style.display = targetView === 'register' ? 'block' : 'none';
 }
 
 export function showAuthModal() {
-  const authSection = document.getElementById('authSection');
-  const appSection = document.getElementById('appSection');
-
-  if (authSection) authSection.style.display = 'flex';
-  if (appSection) appSection.style.display = 'none';
+  document.getElementById('authSection').style.display = 'flex';
+  document.getElementById('appSection').style.display = 'none';
 }
 
 export function showAppUI() {
-  const authSection = document.getElementById('authSection');
-  const appSection = document.getElementById('appSection');
-
-  if (authSection) authSection.style.display = 'none';
-  if (appSection) appSection.style.display = 'block';
-
   const isCoach = state.currentUser?.role === 'coach';
-  const coachView = document.getElementById('coachView');
-  const clientView = document.getElementById('clientView');
+  document.getElementById('authSection').style.display = 'none';
+  document.getElementById('appSection').style.display = 'block';
+  document.getElementById('coachView').style.display = isCoach ? 'block' : 'none';
+  document.getElementById('clientView').style.display = isCoach ? 'none' : 'block';
+}
 
-  if (coachView) coachView.style.display = isCoach ? 'block' : 'none';
-  if (clientView) clientView.style.display = isCoach ? 'none' : 'block';
+/**
+ * Leest de eigen gegevens opnieuw uit de lokale kopie.
+ */
+function refreshCurrentUser() {
+  state.currentUser = getUsers().find(u => u.id === state.currentUser.id) || state.currentUser;
+  return state.currentUser;
+}
+
+function fillProfileModal() {
+  const user = refreshCurrentUser();
+  const isCoach = user.role === 'coach';
+  const set = (id, text) => { document.getElementById(id).innerText = text; };
+
+  document.getElementById('profFirstName').value = user.firstName;
+  document.getElementById('profLastName').value = user.lastName;
+  document.getElementById('profEmail').value = user.email;
+  document.getElementById('profDob').value = user.dob;
+  document.getElementById('profPassword').value = '';
+  set('modalUserName', user.name);
+  set('modalUserRoleBadge', isCoach ? 'Coach' : 'Sporter (Client)');
+  document.getElementById('modalClientSection').style.display = isCoach ? 'none' : 'block';
+  document.getElementById('modalCoachSection').style.display = isCoach ? 'block' : 'none';
+
+  if (isCoach) {
+    set('modalCoachIdDisplay', user.coachId || 'Geen ID');
+    document.getElementById('btnOpenLinkedClientsModal').onclick = () => {
+      renderCoachModalClientsList();
+      document.getElementById('linkedClientsModal').style.display = 'flex';
+    };
+    return;
+  }
+
+  const coach = getUsers().find(u => u.role === 'coach' && u.coachId === user.linkedCoachId);
+  document.getElementById('clientUnlinkedBox').style.display = coach ? 'none' : 'block';
+  document.getElementById('clientLinkedBox').style.display = coach ? 'block' : 'none';
+  if (coach) {
+    set('linkedCoachNameDisplay', coach.name);
+    set('linkedCoachCodeDisplay', coach.coachId);
+  }
 }
 
 export function toggleProfileModal() {
   const modal = document.getElementById('profileModal');
-  if (!modal) return;
-
   const isHidden = modal.style.display === 'none' || !modal.style.display;
   modal.style.display = isHidden ? 'flex' : 'none';
-
-  if (isHidden && state.currentUser) {
-    const users = getUsers();
-    const freshUser = users.find(u => u.email.toLowerCase() === state.currentUser.email.toLowerCase()) || state.currentUser;
-    state.currentUser = freshUser;
-
-    const profFirstName = document.getElementById('profFirstName');
-    const profLastName = document.getElementById('profLastName');
-    const profEmail = document.getElementById('profEmail');
-    const profDob = document.getElementById('profDob');
-
-    if (profFirstName) profFirstName.value = freshUser.firstName || '';
-    if (profLastName) profLastName.value = freshUser.lastName || '';
-    if (profEmail) profEmail.value = freshUser.email || '';
-    if (profDob) profDob.value = freshUser.dob || '';
-
-    const modalUserName = document.getElementById('modalUserName');
-    const modalUserRoleBadge = document.getElementById('modalUserRoleBadge');
-
-    if (modalUserName) modalUserName.innerText = freshUser.name || `${freshUser.firstName} ${freshUser.lastName}`;
-    if (modalUserRoleBadge) modalUserRoleBadge.innerText = freshUser.role === 'coach' ? 'Coach' : 'Sporter (Client)';
-
-    const modalClientSection = document.getElementById('modalClientSection');
-    const modalCoachSection = document.getElementById('modalCoachSection');
-
-    if (modalClientSection) modalClientSection.style.display = freshUser.role === 'coach' ? 'none' : 'block';
-    if (modalCoachSection) modalCoachSection.style.display = freshUser.role === 'coach' ? 'block' : 'none';
-
-    // SPORTER VIEW: CONTROLEREN OP GEKOPPELDE COACH
-    if (freshUser.role !== 'coach') {
-      const unlinkedBox = document.getElementById('clientUnlinkedBox');
-      const linkedBox = document.getElementById('clientLinkedBox');
-      
-      const targetCode = (freshUser.linkedCoachId || freshUser.linkedCoachCode || '').toUpperCase();
-      const linkedCoach = users.find(u => u.role === 'coach' && u.coachId && u.coachId.toUpperCase() === targetCode);
-
-      if (linkedCoach || targetCode) {
-        if (unlinkedBox) unlinkedBox.style.display = 'none';
-        if (linkedBox) linkedBox.style.display = 'block';
-
-        const nameDisp = document.getElementById('linkedCoachNameDisplay');
-        const codeDisp = document.getElementById('linkedCoachCodeDisplay');
-
-        if (nameDisp) {
-          nameDisp.innerText = linkedCoach ? (linkedCoach.name || `${linkedCoach.firstName} ${linkedCoach.lastName}`) : 'Mijn Coach';
-          nameDisp.style.color = 'var(--gold-accent)';
-        }
-        if (codeDisp) codeDisp.innerText = targetCode || (linkedCoach ? linkedCoach.coachId : '');
-      } else {
-        if (unlinkedBox) unlinkedBox.style.display = 'block';
-        if (linkedBox) linkedBox.style.display = 'none';
-      }
-    }
-
-    // COACH VIEW: COACH-ID WEERGEVEN EN GEKOPPELDE SPORTERS KNOP BINDEN
-    if (freshUser.role === 'coach') {
-      const modalCoachIdDisplay = document.getElementById('modalCoachIdDisplay');
-      if (modalCoachIdDisplay) modalCoachIdDisplay.innerText = freshUser.coachId || 'Geen ID';
-
-      const btnOpenLinked = document.getElementById('btnOpenLinkedClientsModal');
-      if (btnOpenLinked) {
-        btnOpenLinked.onclick = () => {
-          renderCoachModalClientsList();
-          const linkedClientsModal = document.getElementById('linkedClientsModal');
-          if (linkedClientsModal) linkedClientsModal.style.display = 'flex';
-        };
-      }
-    }
-  }
+  if (isHidden && state.currentUser) fillProfileModal();
 }
 
-export function saveProfileChanges() {
+export async function saveProfileChanges() {
   if (!state.currentUser) return;
 
-  const firstName = document.getElementById('profFirstName')?.value.trim();
-  const lastName = document.getElementById('profLastName')?.value.trim();
-  const email = document.getElementById('profEmail')?.value.trim().toLowerCase();
-  const dob = document.getElementById('profDob')?.value;
-  const password = document.getElementById('profPassword')?.value.trim();
+  const firstName = value('profFirstName');
+  const lastName = value('profLastName');
+  const email = value('profEmail').toLowerCase();
+  const dob = value('profDob');
+  const password = value('profPassword');
 
   if (!firstName || !lastName || !email) {
     showAlert('Gegevens Ontbreken', 'Voornaam, achternaam en e-mailadres zijn verplicht.');
     return;
   }
-
-  const oldEmail = state.currentUser.email;
-  const emailChanged = email !== oldEmail.toLowerCase();
-
-  if (emailChanged && getUsers().some(u => u.email.toLowerCase() === email)) {
-    showAlert('E-mailadres In Gebruik', 'Er bestaat al een account met dit e-mailadres.');
+  if (password && password.length < MIN_PASSWORD) {
+    showAlert('Wachtwoord Te Kort', `Kies een wachtwoord van minstens ${MIN_PASSWORD} tekens.`);
     return;
   }
 
-  state.currentUser.firstName = firstName;
-  state.currentUser.lastName = lastName;
-  state.currentUser.name = `${firstName} ${lastName}`;
-  state.currentUser.email = email;
-  if (dob) state.currentUser.dob = dob;
-  if (password) state.currentUser.password = password;
-
-  let users = getUsers();
-  const idx = users.findIndex(u => u.email.toLowerCase() === oldEmail.toLowerCase());
-  if (idx !== -1) {
-    users[idx] = state.currentUser;
-    saveUsers(users);
-  }
-
-  setCurrentUserEmail(state.currentUser.email);
-
-  if (emailChanged) {
-    renameUserEmail(oldEmail, email);
-    // Herladen zodat alle modules met het nieuwe adres werken
-    location.reload();
+  const { error } = await supabase.from('profiles')
+    .update({ first_name: firstName, last_name: lastName, dob: dob || null })
+    .eq('id', state.currentUser.id);
+  if (error) {
+    showAlert('Niet Opgeslagen', explain(error));
     return;
   }
 
+  const emailChanged = email !== state.currentUser.email.toLowerCase();
+  if (emailChanged || password) {
+    const changes = {};
+    if (emailChanged) changes.email = email;
+    if (password) changes.password = password;
+
+    const { error: authError } = await supabase.auth.updateUser(changes, { emailRedirectTo: appUrl() });
+    if (authError) {
+      showAlert('Niet Opgeslagen', explain(authError));
+      return;
+    }
+  }
+
+  await sync();
+  refreshCurrentUser();
   updateProfileUI();
   toggleProfileModal();
+  if (emailChanged) {
+    showAlert('Bevestig Je Nieuwe Adres', 'Je e-mailadres wijzigt pas nadat je de link in de mail hebt aangeklikt. Kijk ook in de mailbox van je oude adres.');
+  }
 }
 
-export function linkCoachByCode() {
-  const codeInput = document.getElementById('inputCoachCode');
-  const code = codeInput?.value.trim().toUpperCase();
+export async function linkCoachByCode() {
+  const code = value('inputCoachCode').toUpperCase();
   if (!code) return;
 
-  let users = getUsers();
-  const coach = users.find(u => u.role === 'coach' && u.coachId && u.coachId.toUpperCase() === code);
-
-  if (!coach) {
+  const { data, error } = await supabase.rpc('link_coach', { code });
+  if (error) {
+    showAlert('Niet Gelukt', explain(error));
+    return;
+  }
+  if (!data) {
     showAlert('Coach Niet Gevonden', 'Er is geen coach met deze ID. Controleer de code en probeer opnieuw.');
     return;
   }
 
-  state.currentUser.linkedCoachId = code;
-  state.currentUser.linkedCoachCode = code;
-
-  const idx = users.findIndex(u => u.email.toLowerCase() === state.currentUser.email.toLowerCase());
-  if (idx !== -1) {
-    users[idx] = state.currentUser;
-    saveUsers(users);
-  }
-
-  if (codeInput) codeInput.value = '';
-  toggleProfileModal();
-  toggleProfileModal();
+  document.getElementById('inputCoachCode').value = '';
+  await sync();
+  fillProfileModal();
 }
 
-/**
- * Verbreekt de koppeling met de coach.
- */
-export function unlinkCoach() {
-  state.currentUser.linkedCoachId = null;
-  delete state.currentUser.linkedCoachCode;
-
-  let users = getUsers();
-  const idx = users.findIndex(u => u.email.toLowerCase() === state.currentUser.email.toLowerCase());
-  if (idx !== -1) {
-    users[idx] = state.currentUser;
-    saveUsers(users);
+export async function unlinkCoach() {
+  const { error } = await supabase.rpc('unlink_coach');
+  if (error) {
+    showAlert('Niet Gelukt', explain(error));
+    return;
   }
-
-  toggleProfileModal();
-  toggleProfileModal();
+  await sync();
+  fillProfileModal();
 }

@@ -1,126 +1,389 @@
 // ==========================================================================
-// STORAGE MODULE (VOLLEDIG BESTAND)
-// Beheert alle LocalStorage lees- en schrijfacties (< 200 regels)
+// STORAGE MODULE
+// De schermen lezen uit een lokale kopie van de database. Wijzigingen gaan
+// eerst in die kopie en in een wachtrij, en worden naar Supabase gestuurd
+// zodra er verbinding is. Zo gaat een workout zonder internet niet verloren.
 // ==========================================================================
 
-const USERS_KEY = 'aqm_users';
-const CURRENT_USER_KEY = 'aqm_current_user_email';
-const HISTORY_KEY = 'aqm_workouts_history';
-const TEMPLATES_KEY = 'aqm_workout_templates';
-const SESSIONS_KEY = 'aqm_coach_sessions';
-const CUSTOM_EXERCISES_KEY = 'aqm_custom_exercises';
+import { supabase } from './supabase.js';
+import { showAlert } from '../components/alert.js';
 
-/**
- * Gebruikers opslaan en ophalen
- */
-export function getUsers() {
-  return JSON.parse(localStorage.getItem(USERS_KEY)) || [];
+// Per tabel: de sleutelkolommen
+const TABLES = {
+  profiles: ['id'],
+  exercises: ['owner_id', 'id'],
+  favorite_exercises: ['user_id', 'exercise_id'],
+  custom_categories: ['user_id', 'name'],
+  templates: ['id'],
+  workouts: ['id'],
+  sessions: ['id'],
+  master_templates: ['id']
+};
+const PAGE_SIZE = 1000;
+
+let userId = null;
+let cache = emptyCache();
+let queue = [];
+let flushing = null;
+
+function emptyCache() {
+  return Object.fromEntries(Object.keys(TABLES).map(table => [table, []]));
 }
 
-export function saveUsers(users) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+function persist() {
+  if (!userId) return;
+  localStorage.setItem(`aqm_cache_${userId}`, JSON.stringify(cache));
+  localStorage.setItem(`aqm_queue_${userId}`, JSON.stringify(queue));
 }
 
 /**
- * Zet alle gegevens die aan een e-mailadres hangen over naar het nieuwe adres.
+ * Opent de lokale kopie van de ingelogde gebruiker.
  */
-export function renameUserEmail(oldEmail, newEmail) {
-  const oldLower = oldEmail.toLowerCase();
+export function openStore(id) {
+  userId = id;
+  cache = { ...emptyCache(), ...JSON.parse(localStorage.getItem(`aqm_cache_${id}`)) };
+  queue = JSON.parse(localStorage.getItem(`aqm_queue_${id}`)) || [];
+}
 
-  const migrate = (key, fields) => {
-    const items = JSON.parse(localStorage.getItem(key)) || [];
-    items.forEach(item => {
-      fields.forEach(field => {
-        if (item[field] && item[field].toLowerCase() === oldLower) item[field] = newEmail;
-      });
-    });
-    localStorage.setItem(key, JSON.stringify(items));
-  };
-
-  migrate(USERS_KEY, ['linkedCoachEmail']);
-  migrate(HISTORY_KEY, ['userEmail']);
-  migrate(TEMPLATES_KEY, ['userEmail']);
-  migrate(SESSIONS_KEY, ['clientEmail', 'coachEmail']);
-  migrate('aqm_master_templates', ['coachEmail', 'sharedByCoachEmail']);
-
-  const workout = getActiveWorkout(oldEmail);
-  if (workout) {
-    saveActiveWorkout(newEmail, workout);
-    clearActiveWorkout(oldEmail);
+/**
+ * Wist de lokale kopie. Niet-verzonden wijzigingen blijven bewaard,
+ * tenzij het account verwijderd wordt.
+ */
+export function closeStore({ discardQueue = false } = {}) {
+  if (userId) {
+    localStorage.removeItem(`aqm_cache_${userId}`);
+    if (discardQueue || queue.length === 0) localStorage.removeItem(`aqm_queue_${userId}`);
   }
-
-  const categories = localStorage.getItem(`aqm_custom_categories_${oldEmail}`);
-  if (categories) {
-    localStorage.setItem(`aqm_custom_categories_${newEmail}`, categories);
-    localStorage.removeItem(`aqm_custom_categories_${oldEmail}`);
-  }
+  userId = null;
+  cache = emptyCache();
+  queue = [];
 }
 
-/**
- * Huidig ingelogde e-mail opslaan en ophalen
- */
-export function getCurrentUserEmail() {
-  return localStorage.getItem(CURRENT_USER_KEY) || '';
+export function hasPendingChanges() {
+  return queue.length > 0;
 }
 
-export function setCurrentUserEmail(email) {
-  if (email) {
-    localStorage.setItem(CURRENT_USER_KEY, email);
+// --------------------------------------------------------------------------
+// SYNCHRONISATIE
+// --------------------------------------------------------------------------
+const sameKey = (table, a, b) => TABLES[table].every(column => a[column] === b[column]);
+
+function applyToCache({ table, type, row }) {
+  const rows = cache[table];
+  const index = rows.findIndex(existing => sameKey(table, existing, row));
+
+  if (type === 'delete') {
+    if (index !== -1) rows.splice(index, 1);
+  } else if (index !== -1) {
+    rows[index] = { ...rows[index], ...row };
   } else {
-    localStorage.removeItem(CURRENT_USER_KEY);
+    rows.push({ ...row });
   }
 }
 
-// Alias voor backwards compatibility
-export const saveCurrentUserEmail = setCurrentUserEmail;
-
-/**
- * Workout historie opslaan en ophalen
- */
-export function getWorkoutsHistory() {
-  return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
-}
-
-export function saveWorkoutsHistory(history) {
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+function enqueue(type, table, row) {
+  const op = { type, table, row };
+  applyToCache(op);
+  queue.push(op);
+  persist();
+  flush();
 }
 
 /**
- * Workout schema templates opslaan en ophalen
+ * Verstuurt de wachtrij in volgorde.
  */
+export function flush() {
+  if (flushing) return flushing;
+
+  flushing = (async () => {
+    let rejected = false;
+
+    while (userId && queue.length > 0) {
+      const { type, table, row } = queue[0];
+      const request = type === 'delete'
+        ? supabase.from(table).delete().match(row)
+        : supabase.from(table).upsert(row, { onConflict: TABLES[table].join(',') });
+      const { error, status } = await request;
+
+      if (error) {
+        // Geen verbinding of tijdelijke storing: later opnieuw proberen
+        if (!status || status === 401 || status === 429 || status >= 500) break;
+        console.error('Wijziging geweigerd:', table, error.message);
+        rejected = true;
+      }
+
+      queue.shift();
+      persist();
+    }
+
+    if (rejected) {
+      showAlert('Niet Opgeslagen', 'Een wijziging werd geweigerd door de server. Herlaad de app om de actuele gegevens te zien.');
+    }
+  })().finally(() => { flushing = null; });
+
+  return flushing;
+}
+
+async function fetchAll(table) {
+  const rows = [];
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let query = supabase.from(table).select('*');
+    TABLES[table].forEach(column => { query = query.order(column); });
+
+    const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return rows;
+  }
+}
+
+/**
+ * Stuurt eigen wijzigingen door en haalt daarna de actuele gegevens op.
+ * Geeft false terug als dat niet lukt; de app werkt dan met de lokale kopie.
+ */
+export async function sync() {
+  const owner = userId;
+  if (!owner) return false;
+
+  try {
+    await flush();
+    const tables = Object.keys(TABLES);
+    const results = await Promise.all(tables.map(fetchAll));
+    if (userId !== owner) return false;
+
+    cache = Object.fromEntries(tables.map((table, i) => [table, results[i]]));
+    queue.forEach(applyToCache);
+    persist();
+    return true;
+  } catch (error) {
+    console.warn('Synchroniseren niet gelukt:', error.message);
+    return false;
+  }
+}
+
+window.addEventListener('online', () => sync());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') sync();
+});
+
+// --------------------------------------------------------------------------
+// VERTALING TUSSEN DATABASE EN APP
+// --------------------------------------------------------------------------
+const profileById = (id) => cache.profiles.find(p => p.id === id);
+const emailById = (id) => profileById(id)?.email || '';
+const idByEmail = (email) => cache.profiles.find(p => p.email.toLowerCase() === String(email || '').toLowerCase())?.id;
+const fullName = (p) => p ? `${p.first_name} ${p.last_name}`.trim() : '';
+const pad = (n) => String(n).padStart(2, '0');
+const byCreation = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
+const isUuid = (id) => /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(id));
+
+export function getUsers() {
+  return cache.profiles.map(p => {
+    const coach = p.coach_id ? profileById(p.coach_id) : null;
+    return {
+      id: p.id,
+      email: p.email,
+      firstName: p.first_name,
+      lastName: p.last_name,
+      name: fullName(p) || p.email,
+      dob: p.dob || '',
+      role: p.role,
+      coachId: p.coach_code,
+      linkedCoachId: coach?.coach_code || null,
+      linkedCoachCode: coach?.coach_code || null,
+      linkedCoachEmail: coach?.email || null
+    };
+  });
+}
+
+/**
+ * Vergelijkt de nieuwe lijst van een scherm met de kopie en zet enkel
+ * de verschillen in de wachtrij.
+ */
+function saveList(table, items, toApp, toRow) {
+  const current = [...cache[table]];
+  items.forEach(item => { if (!isUuid(item.id)) item.id = crypto.randomUUID(); });
+  const keptIds = new Set(items.map(item => item.id));
+
+  current.filter(row => !keptIds.has(row.id)).forEach(row => enqueue('delete', table, { id: row.id }));
+
+  items.forEach(item => {
+    const existing = current.find(row => row.id === item.id);
+    const row = toRow(item, existing);
+    if (existing && JSON.stringify(row) === JSON.stringify(toRow(toApp(existing), existing))) return;
+    enqueue('upsert', table, row);
+  });
+}
+
+// Schema's
+const templateToApp = (row) => ({ id: row.id, userEmail: emailById(row.client_id), name: row.name, exercises: row.exercises });
+const templateToRow = (t, existing) => ({
+  id: t.id,
+  client_id: idByEmail(t.userEmail) || existing?.client_id,
+  name: t.name,
+  exercises: t.exercises,
+  created_at: existing?.created_at || new Date().toISOString()
+});
+
 export function getTemplates() {
-  return JSON.parse(localStorage.getItem(TEMPLATES_KEY)) || [];
+  return structuredClone([...cache.templates].sort(byCreation).map(templateToApp));
 }
 
 export function saveTemplates(templates) {
-  localStorage.setItem(TEMPLATES_KEY, JSON.stringify(templates));
+  saveList('templates', templates, templateToApp, templateToRow);
 }
 
-/**
- * Coach ingeplande sessies opslaan en ophalen
- */
+// Afgeronde workouts
+function workoutToApp(row) {
+  const d = new Date(row.performed_at);
+  return {
+    id: row.id,
+    userEmail: emailById(row.user_id),
+    workoutName: row.name,
+    date: `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`,
+    timeString: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    timestamp: d.getTime(),
+    duration: row.duration,
+    exercises: row.exercises
+  };
+}
+
+const workoutToRow = (w, existing) => ({
+  id: w.id,
+  user_id: idByEmail(w.userEmail) || existing?.user_id,
+  name: w.workoutName,
+  performed_at: new Date(w.timestamp).toISOString(),
+  duration: w.duration,
+  exercises: w.exercises
+});
+
+export function getWorkoutsHistory() {
+  return structuredClone(cache.workouts.map(workoutToApp).sort((a, b) => b.timestamp - a.timestamp));
+}
+
+export function saveWorkoutsHistory(history) {
+  saveList('workouts', history, workoutToApp, workoutToRow);
+}
+
+// Sessies
+function sessionToApp(row) {
+  return {
+    id: row.id,
+    coachEmail: emailById(row.coach_id),
+    coachName: fullName(profileById(row.coach_id)),
+    clientEmail: emailById(row.client_id),
+    clientName: fullName(profileById(row.client_id)) || 'Voormalige sporter',
+    date: row.session_date,
+    time: row.session_time.slice(0, 5),
+    type: row.type
+  };
+}
+
+const sessionToRow = (s, existing) => ({
+  id: s.id,
+  coach_id: idByEmail(s.coachEmail) || existing?.coach_id || userId,
+  client_id: idByEmail(s.clientEmail) || existing?.client_id,
+  session_date: s.date,
+  session_time: s.time,
+  type: s.type
+});
+
 export function getSessions() {
-  return JSON.parse(localStorage.getItem(SESSIONS_KEY)) || [];
+  return cache.sessions.map(sessionToApp);
 }
 
 export function saveSessions(sessions) {
-  localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+  saveList('sessions', sessions, sessionToApp, sessionToRow);
 }
 
-/**
- * Custom oefeningen opslaan en ophalen
- */
+// Master schema's (enkel die van de ingelogde coach)
+const masterToApp = (row) => ({
+  id: row.id,
+  coachEmail: emailById(row.owner_id),
+  coachId: profileById(row.owner_id)?.coach_code || '',
+  sharedByCoachEmail: row.shared_by_name || undefined,
+  sharedByCoachName: row.shared_by_name || undefined,
+  name: row.name,
+  exercises: row.exercises
+});
+
+const masterToRow = (t, existing) => ({
+  id: t.id,
+  owner_id: existing?.owner_id || userId,
+  name: t.name,
+  exercises: t.exercises,
+  shared_by_name: t.sharedByCoachName || null,
+  created_at: existing?.created_at || new Date().toISOString()
+});
+
+export function getMasterTemplates() {
+  return structuredClone([...cache.master_templates].sort(byCreation).map(masterToApp));
+}
+
+export function saveMasterTemplates(templates) {
+  saveList('master_templates', templates, masterToApp, masterToRow);
+}
+
+// Oefeningen
 export function getCustomExercises() {
-  return JSON.parse(localStorage.getItem(CUSTOM_EXERCISES_KEY)) || [];
+  return cache.exercises.filter(row => !row.hidden).map(row => ({
+    id: row.id,
+    name: row.name,
+    category: row.categories.join(', '),
+    instructions: row.instructions,
+    videoUrl: row.video_url
+  }));
 }
 
-export function saveCustomExercises(exercises) {
-  localStorage.setItem(CUSTOM_EXERCISES_KEY, JSON.stringify(exercises));
+export function getHiddenExerciseIds() {
+  return cache.exercises.filter(row => row.hidden).map(row => row.id);
+}
+
+export function saveExercise(ex) {
+  enqueue('upsert', 'exercises', {
+    owner_id: userId,
+    id: String(ex.id),
+    name: ex.name,
+    categories: ex.category.split(',').map(c => c.trim()).filter(Boolean),
+    instructions: ex.instructions || '',
+    video_url: ex.videoUrl || '',
+    hidden: false
+  });
 }
 
 /**
- * Lopende workout per gebruiker, zodat herladen niets wist
+ * Een standaardoefening wordt verborgen, een eigen oefening echt verwijderd.
  */
+export function removeExercise(id, isStandard) {
+  const key = { owner_id: userId, id: String(id) };
+  if (isStandard) {
+    enqueue('upsert', 'exercises', { ...key, name: '', categories: [], instructions: '', video_url: '', hidden: true });
+  } else {
+    enqueue('delete', 'exercises', key);
+  }
+}
+
+export function getFavorites() {
+  return cache.favorite_exercises.map(row => row.exercise_id);
+}
+
+export function setFavorite(exerciseId, isFavorite) {
+  enqueue(isFavorite ? 'upsert' : 'delete', 'favorite_exercises', { user_id: userId, exercise_id: String(exerciseId) });
+}
+
+export function getCategories() {
+  return cache.custom_categories.map(row => row.name);
+}
+
+export function addCategory(name) {
+  enqueue('upsert', 'custom_categories', { user_id: userId, name });
+}
+
+// --------------------------------------------------------------------------
+// LOPENDE WORKOUT (blijft enkel op dit toestel)
+// --------------------------------------------------------------------------
 const activeWorkoutKey = (email) => `aqm_active_workout_${email.toLowerCase()}`;
 
 export function getActiveWorkout(email) {

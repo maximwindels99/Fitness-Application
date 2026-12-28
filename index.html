@@ -22,6 +22,7 @@
   
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -56,16 +57,8 @@
           <button type="submit" id="loginBtn" class="btn-primary full-width btn-pill">Inloggen</button>
         </form>
 
-        <button type="button" id="loadDemoDataBtn" class="outline full-width btn-pill" style="display: none; margin-top: 12px;">Demo-accounts laden</button>
-
-        <div class="auth-divider">
-          <span>of log in met</span>
-        </div>
-
-        <div class="social-login-grid">
-          <button type="button" class="social-btn" title="Inloggen met Apple"><i class="fa-brands fa-apple"></i></button>
-          <button type="button" class="social-btn" title="Inloggen met Google"><i class="fa-brands fa-google"></i></button>
-          <button type="button" class="social-btn" title="Inloggen met Facebook"><i class="fa-brands fa-facebook-f"></i></button>
+        <div class="auth-footer">
+          <a href="#" id="forgotPasswordLink" class="auth-link">Wachtwoord vergeten?</a>
         </div>
 
         <div class="auth-footer">
@@ -603,7 +596,7 @@
 
       <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 16px;">
         <button type="button" id="saveProfileBtn" class="btn-primary full-width btn-pill">Opslaan</button>
-        <button type="button" id="resetMockDataBtn" class="outline full-width btn-pill" style="border-color: var(--danger); color: var(--danger);">Herstel Testdata (Demo)</button>
+        <button type="button" id="deleteAccountBtn" class="outline full-width btn-pill" style="border-color: var(--danger); color: var(--danger);">Account Verwijderen</button>
         <button type="button" id="logoutBtn" class="secondary full-width btn-pill" style="color: var(--danger); text-align: center;">Uitloggen</button>
       </div>
     </div>

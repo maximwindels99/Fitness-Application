@@ -4,25 +4,20 @@
 // ==========================================================================
 
 import { escapeHtml, safeUrl } from '../core/utils.js';
-import { getFullExerciseDatabase, addCustomExercise, deleteExerciseById } from '../data/exercisesData.js';
+import { getFullExerciseDatabase, deleteExerciseById } from '../data/exercisesData.js';
+import { getCategories, addCategory, getFavorites, setFavorite, saveExercise } from '../core/storage.js';
 import { generateUniqueId } from '../core/utils.js';
 import { updateCoachFabVisibility } from './coachNav.js';
 import { state } from '../core/state.js';
 
-let favoriteExerciseIds = JSON.parse(localStorage.getItem('aqm_favorite_exercises') || '[]');
 let isOnlyFavoritesFilterActive = false;
 let selectedFormCategories = [];
-
-function saveFavoritesToStorage() {
-  localStorage.setItem('aqm_favorite_exercises', JSON.stringify(favoriteExerciseIds));
-}
 
 /**
  * Haalt de unieke custom categorieën op voor de momenteel ingelogde coach.
  */
 function getCoachCustomCategories() {
-  const coachEmail = state.currentUser?.email || 'default';
-  return JSON.parse(localStorage.getItem(`aqm_custom_categories_${coachEmail}`) || '[]');
+  return getCategories();
 }
 
 /**
@@ -30,13 +25,10 @@ function getCoachCustomCategories() {
  */
 function saveCoachCustomCategory(newCat) {
   if (!newCat || !newCat.trim()) return '';
-  const coachEmail = state.currentUser?.email || 'default';
-  const existing = getCoachCustomCategories();
   const formatted = newCat.trim().charAt(0).toUpperCase() + newCat.trim().slice(1);
 
-  if (!existing.some(c => c.toLowerCase() === formatted.toLowerCase())) {
-    existing.push(formatted);
-    localStorage.setItem(`aqm_custom_categories_${coachEmail}`, JSON.stringify(existing));
+  if (!getCategories().some(c => c.toLowerCase() === formatted.toLowerCase())) {
+    addCategory(formatted);
   }
   return formatted;
 }
@@ -286,6 +278,7 @@ export function renderCoachExercisesList() {
   }
 
   if (isOnlyFavoritesFilterActive) {
+    const favoriteExerciseIds = getFavorites();
     exercises = exercises.filter(ex => favoriteExerciseIds.includes(String(ex.id)));
   }
 
@@ -297,6 +290,7 @@ export function renderCoachExercisesList() {
   }
 
   container.innerHTML = '';
+  const favoriteExerciseIds = getFavorites();
   exercises.forEach(ex => {
     const isFav = favoriteExerciseIds.includes(String(ex.id));
     const categoriesArray = getExerciseCategoriesArray(ex);
@@ -350,13 +344,7 @@ export function renderCoachExercisesList() {
     // Favoriet togglen
     card.querySelector('.btn-fav-star').addEventListener('click', (e) => {
       e.stopPropagation();
-      const strId = String(ex.id);
-      if (favoriteExerciseIds.includes(strId)) {
-        favoriteExerciseIds = favoriteExerciseIds.filter(id => id !== strId);
-      } else {
-        favoriteExerciseIds.push(strId);
-      }
-      saveFavoritesToStorage();
+      setFavorite(ex.id, !isFav);
       renderCoachExercisesList();
     });
 
@@ -466,36 +454,14 @@ export function saveCoachCustomExercise() {
     return;
   }
 
-  let customExercises = JSON.parse(localStorage.getItem('aqm_custom_exercises') || '[]');
+  saveExercise({
+    id: editingId || generateUniqueId(),
+    name,
+    category: selectedFormCategories.join(', '),
+    videoUrl,
+    instructions: instructions || 'Geen specifieke instructies.'
+  });
 
-  if (editingId) {
-    const index = customExercises.findIndex(e => String(e.id) === String(editingId));
-    if (index !== -1) {
-      customExercises[index].name = name;
-      customExercises[index].category = selectedFormCategories.join(', ');
-      customExercises[index].videoUrl = videoUrl;
-      customExercises[index].instructions = instructions || 'Geen specifieke instructies.';
-    } else {
-      customExercises.push({
-        id: editingId,
-        name,
-        category: selectedFormCategories.join(', '),
-        videoUrl,
-        instructions: instructions || 'Geen specifieke instructies.'
-      });
-    }
-    localStorage.setItem('aqm_custom_exercises', JSON.stringify(customExercises));
-  } else {
-    const newExercise = {
-      id: generateUniqueId(),
-      name,
-      category: selectedFormCategories.join(', '),
-      videoUrl,
-      instructions: instructions || 'Geen specifieke instructies.'
-    };
-    addCustomExercise(newExercise);
-  }
-  
   toggleCoachNewExerciseForm();
   renderCoachExercisesList();
 }

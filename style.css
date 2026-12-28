@@ -503,34 +503,6 @@ body {
   gap: 14px;
 }
 
-.social-login-grid {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-  margin: 16px 0;
-}
-
-.social-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--bg-input);
-  border: 1px solid var(--glass-border);
-  color: var(--text-main);
-  font-size: 1.15rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.social-btn:hover {
-  border-color: var(--gold-accent);
-  color: var(--gold-accent);
-  transform: translateY(-2px);
-}
-
 .auth-divider {
   display: flex;
   align-items: center;
