@@ -3,6 +3,7 @@
 // Beheert workout-historie en bewerkings-modal voor sporters (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory, saveWorkoutsHistory } from '../core/storage.js';
 import { findExerciseById } from '../data/exercisesData.js';
@@ -55,7 +56,7 @@ export function renderHistory() {
       const marginTop = exIndex > 0 ? 'margin-top: 12px;' : '';
       detailsHTML += `
         <div style="${marginTop}">
-          <strong style="color: var(--white); font-size: 0.92rem; display: block;">${exName}</strong>
+          <strong style="color: var(--white); font-size: 0.92rem; display: block;">${escapeHtml(exName)}</strong>
           ${setsLines}
         </div>
       `;
@@ -65,7 +66,7 @@ export function renderHistory() {
 
     item.innerHTML = `
       <div style="margin-bottom: 12px;">
-        <h3 style="margin: 0; font-size: 1.15rem; color: var(--white); width: 100%;">${h.workoutName}</h3>
+        <h3 style="margin: 0; font-size: 1.15rem; color: var(--white); width: 100%;">${escapeHtml(h.workoutName)}</h3>
       </div>
 
       <!-- DETAILS CONTAINER (INKLAPBAAR) -->
@@ -75,7 +76,7 @@ export function renderHistory() {
       <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.05);">
         <div style="display: flex; gap: 12px; align-items: center;">
           ${durationInfo}
-          <span style="font-size: 0.85rem; font-weight: 700; color: var(--gold-accent);">${h.date}</span>
+          <span style="font-size: 0.85rem; font-weight: 700; color: var(--gold-accent);">${escapeHtml(h.date)}</span>
         </div>
 
         <div class="card-action-bar" style="width: auto; gap: 6px;">
@@ -203,7 +204,7 @@ export function openEditHistoryModal(id) {
     });
 
     block.innerHTML = `
-      <h4 style="margin: 0 0 10px 0; color: var(--gold-accent); font-size: 0.95rem;">${exName}</h4>
+      <h4 style="margin: 0 0 10px 0; color: var(--gold-accent); font-size: 0.95rem;">${escapeHtml(exName)}</h4>
       <div class="tmpl-sets-header" style="display: grid; grid-template-columns: 35px 1fr 1fr; gap: 6px; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 6px; text-align: center;"><span>SET</span><span>KG</span><span>REPS</span></div>
       <div class="edit-hist-sets-container">${setsRows}</div>
     `;

@@ -3,6 +3,7 @@
 // Beheert de Chart.js grafiek, custom dropdown, filters, tijdlijnen (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory } from '../core/storage.js';
 import { calculate1RM } from '../core/utils.js';
@@ -83,7 +84,7 @@ export function updateProgressChart() {
       <label style="display: block; margin: 10px 0 6px 0; font-size: 0.82rem; color: var(--text-muted);">Selecteer een oefening:</label>
       <div class="custom-dropdown-wrapper" style="position: relative; margin-bottom: 16px;">
         <button id="progressDropdownTrigger" type="button" style="display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; cursor: pointer; padding: 12px 16px !important; background: var(--bg-input); border: 1px solid var(--glass-border); border-radius: var(--pill-radius); color: #fff; height: auto;" onclick="toggleProgressDropdown(event)">
-          <span id="progressDropdownSelectedText" style="line-height: 1.2; font-weight: 600; font-size: 0.9rem; color: var(--white);">${selectedEx ? selectedEx.name : 'Selecteer Oefening'}</span>
+          <span id="progressDropdownSelectedText" style="line-height: 1.2; font-weight: 600; font-size: 0.9rem; color: var(--white);">${escapeHtml(selectedEx ? selectedEx.name : 'Selecteer Oefening')}</span>
           <i class="fa-solid fa-chevron-down" style="font-size: 0.8rem; color: var(--text-muted); margin-left: 8px;"></i>
         </button>
         <div id="progressDropdownMenu" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: #121927; border: 1px solid var(--glass-border); border-radius: 12px; z-index: 1000; margin-top: 6px; padding: 10px; box-shadow: 0 10px 25px rgba(0,0,0,0.7);">
@@ -391,8 +392,8 @@ function populateProgressExerciseList(exercises, userHistory) {
       transition: all 0.2s ease;
     `;
     item.innerHTML = `
-      <span style="font-size: 0.88rem; font-weight: 600; color: ${isSelected ? 'var(--gold-accent)' : '#fff'}; flex: 1;">${ex.name}</span>
-      <span class="exercise-badge" style="font-size: 0.72rem; padding: 4px 8px; margin: 0; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); border-radius: 6px; color: var(--text-muted); font-weight: 500; white-space: nowrap;">${catStr}</span>
+      <span style="font-size: 0.88rem; font-weight: 600; color: ${isSelected ? 'var(--gold-accent)' : '#fff'}; flex: 1;">${escapeHtml(ex.name)}</span>
+      <span class="exercise-badge" style="font-size: 0.72rem; padding: 4px 8px; margin: 0; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); border-radius: 6px; color: var(--text-muted); font-weight: 500; white-space: nowrap;">${escapeHtml(catStr)}</span>
     `;
 
     item.onmouseover = () => { if (ex.id !== state.selectedProgressExerciseId) item.style.background = 'rgba(255, 255, 255, 0.05)'; };

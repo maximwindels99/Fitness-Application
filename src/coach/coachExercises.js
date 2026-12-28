@@ -3,6 +3,7 @@
 // Beheert de oefeningendatabank, custom oefeningen, favorieten en filters (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml, safeUrl } from '../core/utils.js';
 import { getFullExerciseDatabase, addCustomExercise, deleteExerciseById } from '../data/exercisesData.js';
 import { generateUniqueId } from '../core/utils.js';
 import { updateCoachFabVisibility } from './coachNav.js';
@@ -74,8 +75,8 @@ function renderSelectedFormCategoriesBadges() {
 
   container.innerHTML = selectedFormCategories.map(cat => `
     <span class="exercise-badge" style="margin: 0; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 159, 10, 0.2); color: var(--gold-accent); border: 1px solid var(--gold-accent);">
-      ${cat}
-      <i class="fa-solid fa-xmark remove-cat-btn" data-cat="${cat}" style="cursor: pointer; font-size: 0.75rem;"></i>
+      ${escapeHtml(cat)}
+      <i class="fa-solid fa-xmark remove-cat-btn" data-cat="${escapeHtml(cat)}" style="cursor: pointer; font-size: 0.75rem;"></i>
     </span>
   `).join('');
 
@@ -123,9 +124,9 @@ function renderFormCatDropdownItems(filterTerm = '') {
     const exactMatch = allCategories.some(c => c.toLowerCase() === cleanTerm.toLowerCase());
     if (!exactMatch) {
       html += `
-        <div class="custom-dropdown-item create-new-cat-item" data-new-cat="${formattedTerm}" style="display: flex; align-items: center; gap: 8px; color: var(--gold-accent); font-weight: 700; background: rgba(255, 159, 10, 0.12); border-radius: 8px; padding: 10px 12px; cursor: pointer; margin-bottom: 6px;">
+        <div class="custom-dropdown-item create-new-cat-item" data-new-cat="${escapeHtml(formattedTerm)}" style="display: flex; align-items: center; gap: 8px; color: var(--gold-accent); font-weight: 700; background: rgba(255, 159, 10, 0.12); border-radius: 8px; padding: 10px 12px; cursor: pointer; margin-bottom: 6px;">
           <i class="fa-solid fa-plus"></i>
-          <span>"${formattedTerm}" toevoegen</span>
+          <span>"${escapeHtml(formattedTerm)}" toevoegen</span>
         </div>
       `;
     }
@@ -142,8 +143,8 @@ function renderFormCatDropdownItems(filterTerm = '') {
     filteredCategories.forEach(cat => {
       const isSelected = selectedFormCategories.includes(cat);
       html += `
-        <div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-cat="${cat}" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; padding: 8px 10px; border-radius: 6px; ${isSelected ? 'color: var(--gold-accent); background: rgba(255, 159, 10, 0.15); font-weight: 700;' : ''}">
-          <span>${cat}</span>
+        <div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-cat="${escapeHtml(cat)}" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; padding: 8px 10px; border-radius: 6px; ${isSelected ? 'color: var(--gold-accent); background: rgba(255, 159, 10, 0.15); font-weight: 700;' : ''}">
+          <span>${escapeHtml(cat)}</span>
           ${isSelected ? '<i class="fa-solid fa-check" style="font-size: 0.8rem;"></i>' : ''}
         </div>
       `;
@@ -207,7 +208,7 @@ export function populateExerciseCategoryDropdowns() {
 
     allCategories.forEach(cat => {
       const isSelected = currentVal.toLowerCase() === cat.toLowerCase();
-      filterHtml += `<div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-cat="${cat}" style="${isSelected ? 'color: var(--gold-accent); background: rgba(255, 159, 10, 0.15); font-weight: 700;' : ''}">${cat}</div>`;
+      filterHtml += `<div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-cat="${escapeHtml(cat)}" style="${isSelected ? 'color: var(--gold-accent); background: rgba(255, 159, 10, 0.15); font-weight: 700;' : ''}">${escapeHtml(cat)}</div>`;
     });
 
     filterDropdownList.innerHTML = filterHtml;
@@ -307,7 +308,7 @@ export function renderCoachExercisesList() {
     card.innerHTML = `
       <!-- BOVENREGEL: NAAM LINKS (MET AFSTAND), STER RECHTSBOVEN -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
-        <h4 style="margin: 0; color: var(--white); font-size: 1.05rem; font-weight: 700; max-width: calc(100% - 36px); word-break: break-word;">${ex.name}</h4>
+        <h4 style="margin: 0; color: var(--white); font-size: 1.05rem; font-weight: 700; max-width: calc(100% - 36px); word-break: break-word;">${escapeHtml(ex.name)}</h4>
         <button type="button" class="btn-fav-star" title="Favoriet" style="background: none; border: none; cursor: pointer; padding: 2px; color: ${isFav ? 'var(--gold-accent)' : 'var(--text-muted)'}; font-size: 1.1rem; flex-shrink: 0;">
           <i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i>
         </button>
@@ -315,9 +316,9 @@ export function renderCoachExercisesList() {
 
       <!-- MIDDEN: UITKLAPBARE INSTRUCTIES EN OPTIONELE VIDEO LINK -->
       <div class="exercise-details-box" style="display: none; padding: 10px 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--glass-border); border-radius: 10px; margin-bottom: 12px;">
-        <p style="margin: 0 0 ${ex.videoUrl ? '8px' : '0'} 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.45;">${ex.instructions || 'Geen specifieke instructies beschikbaar.'}</p>
+        <p style="margin: 0 0 ${ex.videoUrl ? '8px' : '0'} 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.45;">${escapeHtml(ex.instructions || 'Geen specifieke instructies beschikbaar.')}</p>
         ${ex.videoUrl ? `
-          <a href="${ex.videoUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--gold-accent); text-decoration: none; font-weight: 600;">
+          <a href="${safeUrl(ex.videoUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--gold-accent); text-decoration: none; font-weight: 600;">
             <i class="fa-solid fa-circle-play"></i> Bekijk Demonstratievideo
           </a>
         ` : ''}
@@ -326,7 +327,7 @@ export function renderCoachExercisesList() {
       <!-- ONDERSTE REGEL: CATEGORIE BADGES LINKSONDER, OOGJE & TOGGLE RECHTSONDER -->
       <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 10px;">
         <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-          ${categoriesArray.map(cat => `<span class="exercise-badge" style="margin: 0; font-weight: 600; font-size: 0.75rem;">${cat}</span>`).join('')}
+          ${categoriesArray.map(cat => `<span class="exercise-badge" style="margin: 0; font-weight: 600; font-size: 0.75rem;">${escapeHtml(cat)}</span>`).join('')}
         </div>
 
         <div class="card-action-bar" style="display: flex; align-items: center; margin-left: auto; flex-shrink: 0; gap: 8px;">

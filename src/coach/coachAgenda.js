@@ -3,6 +3,7 @@
 // Inplannen, bewerken, filteren en historie-beheer van PT-sessies (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getSessions, saveSessions, getUsers } from '../core/storage.js';
 import { updateCoachFabVisibility } from './coachNav.js';
@@ -42,7 +43,7 @@ export function populateAgendaFilterClients() {
     if (!filterText || filterText === 'alle sporters' || c.name.toLowerCase().includes(filterText)) {
       const isSelected = c.email === selectedEmail;
       const activeStyle = isSelected ? 'color: var(--gold-accent); background: rgba(255, 159, 10, 0.15); font-weight: 700;' : '';
-      html += `<div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-email="${c.email}" style="${activeStyle}">${c.name}</div>`;
+      html += `<div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-email="${escapeHtml(c.email)}" style="${activeStyle}">${escapeHtml(c.name)}</div>`;
     }
   });
 
@@ -95,7 +96,7 @@ export function populateSessionClientSelect(selectedEmail = "") {
     if (!filterText || filterText === '-- kies een sporter --' || c.name.toLowerCase().includes(filterText)) {
       const isSelected = c.email === currentSelected;
       const activeStyle = isSelected ? 'color: var(--gold-accent); background: rgba(255, 159, 10, 0.15); font-weight: 700;' : '';
-      html += `<div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-email="${c.email}" style="${activeStyle}">${c.name}</div>`;
+      html += `<div class="custom-dropdown-item ${isSelected ? 'active' : ''}" data-email="${escapeHtml(c.email)}" style="${activeStyle}">${escapeHtml(c.name)}</div>`;
     }
   });
 
@@ -287,14 +288,14 @@ export function renderCoachSessions() {
     item.style.cssText = 'margin-bottom: 12px; position: relative; overflow: hidden; padding: 14px 16px;';
 
     item.innerHTML = `
-      <h3 style="margin: 0 0 6px 0; color: var(--white); font-size: 1.08rem; font-weight: 700; word-break: break-word;">${s.type}</h3>
+      <h3 style="margin: 0 0 6px 0; color: var(--white); font-size: 1.08rem; font-weight: 700; word-break: break-word;">${escapeHtml(s.type)}</h3>
       <p style="margin: 0 0 10px 0; font-size: 0.88rem; color: var(--text-muted); font-weight: 500;">
-        ${s.clientName}
+        ${escapeHtml(s.clientName)}
       </p>
 
       <div class="card-action-bar" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
         <div style="flex-shrink: 0; font-size: 0.92rem; font-weight: 700; color: var(--gold-accent); white-space: nowrap;">
-          ${formatDateShortYY(s.date)} &nbsp; ${s.time}
+          ${formatDateShortYY(s.date)} &nbsp; ${escapeHtml(s.time)}
         </div>
 
         <div style="display: flex; align-items: center; margin-left: auto;">

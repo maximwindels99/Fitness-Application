@@ -3,8 +3,9 @@
 // Live workout uitvoeren, timerbeheer en set-registratie (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state, resetActiveWorkoutState } from '../core/state.js';
-import { getWorkoutsHistory, saveWorkoutsHistory, getTemplates } from '../core/storage.js';
+import { getWorkoutsHistory, saveWorkoutsHistory, getTemplates, getActiveWorkout, saveActiveWorkout, clearActiveWorkout } from '../core/storage.js';
 import { findExerciseById } from '../data/exercisesData.js';
 import { formatTimerTime, generateUniqueId } from '../core/utils.js';
 import { renderTemplates } from './clientTemplates.js';
@@ -20,11 +21,22 @@ export function startWorkoutTimer(templateId) {
   updateTimerUI();
 
   if (!state.activeWorkout.intervalId) {
+    state.activeWorkout.baseSeconds = state.activeWorkout.timerSeconds;
+    state.activeWorkout.runningSince = Date.now();
     state.activeWorkout.intervalId = setInterval(() => {
-      state.activeWorkout.timerSeconds++;
-      const timerText = document.getElementById('activeWorkoutTimerText');
-      if (timerText) timerText.innerText = formatTimerTime(state.activeWorkout.timerSeconds);
+      syncTimer();
+      updateTimerUI();
     }, 1000);
+  }
+}
+
+/**
+ * Berekent de verstreken tijd vanuit de klok in plaats van tikken te tellen.
+ */
+function syncTimer() {
+  const { runningSince, baseSeconds } = state.activeWorkout;
+  if (runningSince) {
+    state.activeWorkout.timerSeconds = baseSeconds + Math.floor((Date.now() - runningSince) / 1000);
   }
 }
 
@@ -35,16 +47,71 @@ export function togglePauseWorkoutTimer(e) {
   if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
 
   if (state.activeWorkout.isTimerRunning) {
-    if (state.activeWorkout.intervalId) {
-      clearInterval(state.activeWorkout.intervalId);
-      state.activeWorkout.intervalId = null;
-    }
+    syncTimer();
+    clearInterval(state.activeWorkout.intervalId);
+    state.activeWorkout.intervalId = null;
+    state.activeWorkout.runningSince = null;
     state.activeWorkout.isTimerRunning = false;
   } else {
     const tmplId = state.activeWorkout.templateId || (state.activeWorkout.template ? state.activeWorkout.template.id : null);
     startWorkoutTimer(tmplId);
   }
   updateTimerUI();
+  persistActiveWorkout();
+}
+
+/**
+ * Leest de ingevulde sets van het scherm.
+ */
+function readActiveExercises() {
+  return Array.from(document.querySelectorAll('#activeExercisesContainer .active-exercise-block')).map(block => ({
+    exerciseId: block.dataset.exerciseId,
+    sets: Array.from(block.querySelectorAll('.active-set-row-grid')).map(row => ({
+      weight: row.querySelector('.act-weight').value,
+      reps: row.querySelector('.act-reps').value,
+      completed: row.querySelector('.btn-check-set').classList.contains('completed')
+    }))
+  }));
+}
+
+/**
+ * Bewaart de lopende workout.
+ */
+function persistActiveWorkout() {
+  const { template, timerSeconds, baseSeconds, runningSince } = state.activeWorkout;
+  if (!template || !state.currentUser) return;
+
+  saveActiveWorkout(state.currentUser.email, {
+    templateId: template.id,
+    name: template.name,
+    exercises: readActiveExercises(),
+    baseSeconds: runningSince ? baseSeconds : timerSeconds,
+    runningSince
+  });
+}
+
+/**
+ * Zet een bewaarde workout terug na herladen of opnieuw inloggen.
+ */
+export function restoreActiveWorkout(onRenderTemplates) {
+  if (!state.currentUser) return;
+  const saved = getActiveWorkout(state.currentUser.email);
+  if (!saved) return;
+
+  resetActiveWorkoutState();
+  state.activeWorkout.baseSeconds = saved.baseSeconds;
+  state.activeWorkout.timerSeconds = saved.baseSeconds;
+
+  if (saved.runningSince) {
+    state.activeWorkout.baseSeconds += Math.floor((Date.now() - saved.runningSince) / 1000);
+    state.activeWorkout.timerSeconds = state.activeWorkout.baseSeconds;
+  }
+
+  openWorkout(
+    { id: saved.templateId, name: saved.name, exercises: saved.exercises },
+    Boolean(saved.runningSince),
+    onRenderTemplates
+  );
 }
 
 function updateTimerUI() {
@@ -63,6 +130,8 @@ function updateTimerUI() {
 export function checkWorkoutCompletionState() {
   const finishBtn = document.getElementById('activeWorkoutFinishBtn');
   if (!finishBtn) return;
+
+  persistActiveWorkout();
 
   const allCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set');
   
@@ -91,6 +160,7 @@ export function stopAndResetWorkoutUI(onRenderTemplates) {
   }
   
   resetActiveWorkoutState();
+  if (state.currentUser) clearActiveWorkout(state.currentUser.email);
 
   const card = document.getElementById('activeWorkoutCard');
   const exercisesContainer = document.getElementById('activeExercisesContainer');
@@ -194,10 +264,14 @@ export function startWorkoutFromTemplate(templateId, onRenderTemplates) {
   const template = getTemplates().find(t => t.id === templateId);
   if (!template) return;
 
-  state.activeWorkout.template = template;
-  state.activeWorkout.templateId = templateId;
+  openWorkout(template, true, onRenderTemplates);
+}
 
-  if (!state.activeWorkout.isTimerRunning) startWorkoutTimer(templateId);
+function openWorkout(template, startTimer, onRenderTemplates) {
+  state.activeWorkout.template = template;
+  state.activeWorkout.templateId = template.id;
+
+  if (startTimer && !state.activeWorkout.isTimerRunning) startWorkoutTimer(template.id);
 
   const activeCard = document.getElementById('activeWorkoutCard');
   const templatesList = document.getElementById('templatesList');
@@ -265,12 +339,12 @@ export function startWorkoutFromTemplate(templateId, onRenderTemplates) {
       if (lastSets && lastSets[idx]) {
         lastInfo = `${lastSets[idx].weight}kg × ${lastSets[idx].reps}`;
       }
-      setsContainer.appendChild(createActiveSetRow(idx + 1, s.weight, s.reps, lastInfo, false));
+      setsContainer.appendChild(createActiveSetRow(idx + 1, s.weight, s.reps, lastInfo, s.completed));
     });
 
     const videoBtnHTML = exObj && exObj.videoUrl ? `
       <div style="margin-top: 10px;">
-        <a href="${exObj.videoUrl}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
+        <a href="${safeUrl(exObj.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
           <i class="fa-solid fa-play"></i> Video
         </a>
       </div>
@@ -279,7 +353,7 @@ export function startWorkoutFromTemplate(templateId, onRenderTemplates) {
     exDiv.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
         <div style="display:flex; align-items:center; gap:8px;">
-          <h4 style="margin:0; color:var(--white); font-size: 1.05rem; font-weight:700;">${exName}</h4>
+          <h4 style="margin:0; color:var(--white); font-size: 1.05rem; font-weight:700;">${escapeHtml(exName)}</h4>
           ${exObj ? `
             <button type="button" class="btn-ex-info" style="background: transparent; border: 1px solid var(--glass-border); color: var(--gold-accent); font-size: 0.75rem; padding: 3px 10px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px;">
               <i class="fa-solid fa-circle-info"></i> Info
@@ -294,9 +368,9 @@ export function startWorkoutFromTemplate(templateId, onRenderTemplates) {
 
       <div class="active-ex-info-box" style="display: none; background: rgba(255, 159, 10, 0.06); border: 1px solid rgba(255, 159, 10, 0.2); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.4;">
         <div style="margin-bottom: 6px;">
-          <span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${catStr}</span>
+          <span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>
         </div>
-        <div>${exObj ? (exObj.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.') : ''}</div>
+        <div>${escapeHtml(exObj ? (exObj.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.') : '')}</div>
         ${videoBtnHTML}
       </div>
       
@@ -340,6 +414,7 @@ export function startWorkoutFromTemplate(templateId, onRenderTemplates) {
     container.appendChild(exDiv);
   });
 
+  container.oninput = persistActiveWorkout;
   checkWorkoutCompletionState();
   activeCard?.scrollIntoView({ behavior: 'smooth' });
 }
@@ -410,8 +485,8 @@ function createActiveSetRow(setNum, weight, reps, lastInfo, completed = false) {
 
   row.innerHTML = `
     <span class="set-label" style="text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">${setNum}</span>
-    <input type="number" class="act-weight" value="${weight}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
-    <input type="number" class="act-reps" value="${reps}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
+    <input type="number" class="act-weight" value="${escapeHtml(weight)}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
+    <input type="number" class="act-reps" value="${escapeHtml(reps)}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
     <span class="last-perf-compact" style="text-align: center; font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${lastInfo}</span>
     
     <button type="button" class="btn-check-set ${completed ? 'completed' : ''}" style="height: 32px; width: 34px; border-radius: 8px; background: ${completed ? 'var(--gold-accent)' : 'rgba(255, 255, 255, 0.05)'}; border: 1px solid ${completed ? 'var(--gold-accent)' : 'var(--glass-border)'}; color: ${completed ? '#000' : 'var(--text-muted)'}; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: var(--transition);">
@@ -466,6 +541,7 @@ export function finishWorkout(onRenderTemplates) {
     loggedExercises.push({ exerciseId: exId, sets });
   });
 
+  syncTimer();
   const formattedDuration = formatTimerTime(state.activeWorkout.timerSeconds);
   const now = new Date();
   const timeString = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
@@ -485,6 +561,11 @@ export function finishWorkout(onRenderTemplates) {
   let history = getWorkoutsHistory();
   history.unshift(completedWorkout);
   saveWorkoutsHistory(history);
+
+  // Meteen wissen, anders komt de workout na herladen terug en wordt hij dubbel bewaard
+  clearActiveWorkout(state.currentUser.email);
+  clearInterval(state.activeWorkout.intervalId);
+  resetActiveWorkoutState();
 
   showSuccessModal(formattedDuration, workoutName, () => {
     stopAndResetWorkoutUI(onRenderTemplates);

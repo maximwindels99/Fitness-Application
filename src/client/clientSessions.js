@@ -3,6 +3,7 @@
 // Beheert ingeplande PT-sessies voor de ingelogde sporter (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getSessions } from '../core/storage.js';
 import { formatDateShortYY } from '../core/utils.js';
@@ -41,13 +42,13 @@ export function renderClientSessions() {
 
     item.innerHTML = `
       <div style="width: 100%;">
-        <strong style="color:var(--white); font-size: 1.05rem; display: block; margin-bottom: 4px;">${s.type}</strong>
+        <strong style="color:var(--white); font-size: 1.05rem; display: block; margin-bottom: 4px;">${escapeHtml(s.type)}</strong>
         <p style="margin: 0 0 10px 0; font-size: 0.85rem; color: var(--text-muted);">
-          <i class="fa-solid fa-user-gear" style="font-size: 0.78rem;"></i> Coach: ${s.coachName || 'Je Coach'}
+          <i class="fa-solid fa-user-gear" style="font-size: 0.78rem;"></i> Coach: ${escapeHtml(s.coachName || 'Je Coach')}
         </p>
         <div class="session-date-badge-split-row" style="display: flex; gap: 10px; font-size: 0.82rem; color: var(--gold-accent); font-weight: 600;">
           <div><i class="fa-regular fa-calendar"></i> ${formatDateShortYY(s.date)}</div>
-          <div><i class="fa-regular fa-clock"></i> ${s.time}</div>
+          <div><i class="fa-regular fa-clock"></i> ${escapeHtml(s.time)}</div>
         </div>
       </div>
     `;

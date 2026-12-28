@@ -3,6 +3,7 @@
 // Beheert workout schema's en toewijzing voor sporters door coaches (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getTemplates, saveTemplates } from '../core/storage.js';
 import { getFullExerciseDatabase, findExerciseById } from '../data/exercisesData.js';
@@ -58,16 +59,16 @@ export function renderCoachClientTemplates() {
 
     let initialBadgesHTML = initialExercises.map(e => {
       const exObj = findExerciseById(e.exerciseId);
-      return `<span class="exercise-badge">${exObj ? exObj.name : e.exerciseId}</span>`;
+      return `<span class="exercise-badge">${escapeHtml(exObj ? exObj.name : e.exerciseId)}</span>`;
     }).join('');
 
     let hiddenBadgesHTML = hiddenExercises.map(e => {
       const exObj = findExerciseById(e.exerciseId);
-      return `<span class="exercise-badge extra-badge-item" style="display: none;">${exObj ? exObj.name : e.exerciseId}</span>`;
+      return `<span class="exercise-badge extra-badge-item" style="display: none;">${escapeHtml(exObj ? exObj.name : e.exerciseId)}</span>`;
     }).join('');
 
     card.innerHTML = `
-      <h3 style="margin:0 0 10px 0; color:var(--white); font-size: 1.1rem;">${t.name}</h3>
+      <h3 style="margin:0 0 10px 0; color:var(--white); font-size: 1.1rem;">${escapeHtml(t.name)}</h3>
       
       <div class="exercise-badges-container" style="display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 16px;">
         ${initialBadgesHTML}
@@ -252,7 +253,7 @@ export function addExerciseToCoachTemplate(selectedExId = "", setsData = null) {
       <input type="hidden" class="tmpl-ex-hidden-input" value="${selectedEx ? selectedEx.id : ''}">
       <div class="inline-client-select tmpl-ex-trigger" style="width: 100%; display: flex; justify-content: space-between; align-items: center; cursor: pointer; background: var(--bg-input); padding: 12px 14px; border-radius: var(--pill-radius); border: 1px solid var(--glass-border);">
         <span class="tmpl-ex-trigger-label" style="font-size: 0.88rem; font-weight: 600; ${!selectedEx ? 'color: var(--text-muted);' : 'color: #fff;'}">
-          ${selectedEx ? selectedEx.name : '-- Kies Oefening --'}
+          ${escapeHtml(selectedEx ? selectedEx.name : '-- Kies Oefening --')}
         </span>
         <i class="fa-solid fa-chevron-down select-chevron-icon" style="font-size: 0.8rem; color: var(--text-muted);"></i>
       </div>
@@ -309,17 +310,17 @@ export function addExerciseToCoachTemplate(selectedExId = "", setsData = null) {
       if (currentEx) {
         const catStr = Array.isArray(currentEx.category) ? currentEx.category.join(', ') : currentEx.category;
         
-        infoTitle.innerHTML = `<span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${catStr}</span>`;
+        infoTitle.innerHTML = `<span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>`;
         
         const videoBtnHTML = currentEx.videoUrl ? `
           <div style="margin-top: 10px;">
-            <a href="${currentEx.videoUrl}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
+            <a href="${safeUrl(currentEx.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
               <i class="fa-solid fa-play"></i> Video
             </a>
           </div>
         ` : '';
 
-        infoText.innerHTML = `<div>${currentEx.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.'}</div>${videoBtnHTML}`;
+        infoText.innerHTML = `<div>${escapeHtml(currentEx.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.')}</div>${videoBtnHTML}`;
         infoBox.style.display = 'block';
       }
     } else {
@@ -359,7 +360,7 @@ export function addExerciseToCoachTemplate(selectedExId = "", setsData = null) {
         : 'font-size: 0.7rem; padding: 2px 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); border-radius: 6px; color: var(--text-muted); font-weight: 500;';
 
       item.innerHTML = `
-        <span>${ex.name}</span>
+        <span>${escapeHtml(ex.name)}</span>
         <span class="exercise-badge" style="${badgeStyle}">${badgeText}</span>
       `;
 

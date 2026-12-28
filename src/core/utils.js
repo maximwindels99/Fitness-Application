@@ -59,3 +59,22 @@ export function formatDateShortYY(dateString) {
   }
   return dateString;
 }
+
+/**
+ * Maakt ingevoerde tekst veilig om binnen innerHTML te tonen.
+ */
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Laat enkel gewone weblinks door (geen javascript: of andere schema's).
+ */
+export function safeUrl(url) {
+  return /^https?:\/\//i.test(String(url ?? '').trim()) ? escapeHtml(url.trim()) : '#';
+}

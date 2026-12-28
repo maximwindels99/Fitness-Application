@@ -3,6 +3,7 @@
 // Beheert cliëntenlijst, custom dropdowns en cliëntselectie voor coaches (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getUsers, saveUsers } from '../core/storage.js';
 import { renderCoachClientHistory, updateCoachProgressChart } from './coachProgress.js';
@@ -190,8 +191,8 @@ export function renderCoachModalClientsList() {
 
     item.innerHTML = `
       <div style="display: flex; flex-direction: column; text-align: left;">
-        <strong style="color: #ffffff; font-size: 0.92rem; font-weight: 700;">${displayName}</strong>
-        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 400; margin-top: 2px;">${c.email}</span>
+        <strong style="color: #ffffff; font-size: 0.92rem; font-weight: 700;">${escapeHtml(displayName)}</strong>
+        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 400; margin-top: 2px;">${escapeHtml(c.email)}</span>
       </div>
       <button type="button" class="btn-unlink-client-item" style="background: transparent; border: 1px solid rgba(255, 69, 58, 0.6); color: var(--danger); font-size: 0.78rem; font-weight: 600; padding: 5px 12px; border-radius: var(--pill-radius); cursor: pointer; transition: var(--transition);">
         Ontkoppel

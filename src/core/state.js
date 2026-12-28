@@ -14,7 +14,9 @@ export const state = {
     templateId: null,
     timerSeconds: 0,
     intervalId: null,
-    isTimerRunning: false
+    isTimerRunning: false,
+    baseSeconds: 0,
+    runningSince: null
   },
 
   // Coach Voortgang & Filters
@@ -43,6 +45,8 @@ export function resetActiveWorkoutState() {
     templateId: null,
     timerSeconds: 0,
     intervalId: null,
-    isTimerRunning: false
+    isTimerRunning: false,
+    baseSeconds: 0,
+    runningSince: null
   };
 }

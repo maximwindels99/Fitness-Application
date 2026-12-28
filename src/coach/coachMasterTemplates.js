@@ -3,6 +3,7 @@
 // Beheert de centrale master-schema bibliotheek, filtering en toewijzen/delen (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getTemplates, saveTemplates, getUsers } from '../core/storage.js';
 import { getFullExerciseDatabase, findExerciseById } from '../data/exercisesData.js';
@@ -128,12 +129,12 @@ export function renderCoachMasterTemplatesList() {
 
     let initialBadgesHTML = initialExercises.map(e => {
       const exObj = findExerciseById(e.exerciseId);
-      return `<span class="exercise-badge">${exObj ? exObj.name : e.exerciseId}</span>`;
+      return `<span class="exercise-badge">${escapeHtml(exObj ? exObj.name : e.exerciseId)}</span>`;
     }).join('');
 
     let hiddenBadgesHTML = hiddenExercises.map(e => {
       const exObj = findExerciseById(e.exerciseId);
-      return `<span class="exercise-badge extra-badge-item" style="display: none;">${exObj ? exObj.name : e.exerciseId}</span>`;
+      return `<span class="exercise-badge extra-badge-item" style="display: none;">${escapeHtml(exObj ? exObj.name : e.exerciseId)}</span>`;
     }).join('');
 
     let creatorSubtitle = '';
@@ -141,14 +142,14 @@ export function renderCoachMasterTemplatesList() {
       const creatorName = t.sharedByCoachName || t.sharedByCoachEmail;
       creatorSubtitle = `
         <div style="font-size: 0.78rem; color: var(--gold-accent); font-weight: 600; margin-top: 2px; margin-bottom: 10px;">
-          Door: ${creatorName}
+          Door: ${escapeHtml(creatorName)}
         </div>
       `;
     }
 
     card.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: ${t.sharedByCoachEmail ? '0px' : '10px'};">
-        <h3 style="margin:0; color:var(--white); font-size: 1.1rem; font-weight: 700;">${t.name}</h3>
+        <h3 style="margin:0; color:var(--white); font-size: 1.1rem; font-weight: 700;">${escapeHtml(t.name)}</h3>
       </div>
       
       ${creatorSubtitle}
@@ -337,7 +338,7 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
       <input type="hidden" class="tmpl-ex-hidden-input" value="${selectedEx ? selectedEx.id : ''}">
       <div class="inline-client-select tmpl-ex-trigger" style="width: 100%; display: flex; justify-content: space-between; align-items: center; cursor: pointer; background: var(--bg-input); padding: 12px 14px; border-radius: var(--pill-radius); border: 1px solid var(--glass-border);">
         <span class="tmpl-ex-trigger-label" style="font-size: 0.88rem; font-weight: 600; ${!selectedEx ? 'color: var(--text-muted);' : 'color: #fff;'}">
-          ${selectedEx ? selectedEx.name : '-- Kies Oefening --'}
+          ${escapeHtml(selectedEx ? selectedEx.name : '-- Kies Oefening --')}
         </span>
         <i class="fa-solid fa-chevron-down select-chevron-icon" style="font-size: 0.8rem; color: var(--text-muted);"></i>
       </div>
@@ -394,17 +395,17 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
       if (currentEx) {
         const catStr = Array.isArray(currentEx.category) ? currentEx.category.join(', ') : currentEx.category;
         
-        infoTitle.innerHTML = `<span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${catStr}</span>`;
+        infoTitle.innerHTML = `<span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>`;
         
         const videoBtnHTML = currentEx.videoUrl ? `
           <div style="margin-top: 10px;">
-            <a href="${currentEx.videoUrl}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
+            <a href="${safeUrl(currentEx.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
               <i class="fa-solid fa-play"></i> Video
             </a>
           </div>
         ` : '';
 
-        infoText.innerHTML = `<div>${currentEx.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.'}</div>${videoBtnHTML}`;
+        infoText.innerHTML = `<div>${escapeHtml(currentEx.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.')}</div>${videoBtnHTML}`;
         infoBox.style.display = 'block';
       }
     } else {
@@ -444,7 +445,7 @@ export function addExerciseToMasterTemplate(selectedExId = "", setsData = null) 
         : 'font-size: 0.7rem; padding: 2px 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); border-radius: 6px; color: var(--text-muted); font-weight: 500;';
 
       item.innerHTML = `
-        <span>${ex.name}</span>
+        <span>${escapeHtml(ex.name)}</span>
         <span class="exercise-badge" style="${badgeStyle}">${badgeText}</span>
       `;
 
@@ -661,6 +662,12 @@ function openAssignMasterModal(template) {
 
   let selectedEmails = [];
 
+  const originalStyles = [modalCard, titleEl, textEl, okBtn].map(el => [el, el?.getAttribute('style') || '']);
+  const restoreModal = () => {
+    originalStyles.forEach(([el, style]) => el?.setAttribute('style', style));
+    if (okBtn) okBtn.innerText = 'Verder';
+  };
+
   if (modalCard) {
     modalCard.style.cssText = 'max-height: 82vh !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; width: 92% !important; max-width: 420px !important; padding: 20px 16px !important; border-radius: 18px !important;';
   }
@@ -692,7 +699,7 @@ function openAssignMasterModal(template) {
     textEl.style.cssText = 'display: flex; flex-direction: column; flex: 1; overflow: hidden; margin-bottom: 12px;';
     textEl.innerHTML = `
       <p style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.88rem; flex-shrink: 0;">
-        Selecteer de sporters aan wie je "<strong>${template.name}</strong>" wilt toewijzen:
+        Selecteer de sporters aan wie je "<strong>${escapeHtml(template.name)}</strong>" wilt toewijzen:
       </p>
 
       <!-- SCROLLBARE MULTI-SELECT SPORTERSLIJST -->
@@ -703,10 +710,10 @@ function openAssignMasterModal(template) {
             : (c.name || c.email);
 
           return `
-            <div class="assign-client-item" data-email="${c.email}" data-name="${clientName}" style="padding: 12px 14px; border-radius: 12px; font-size: 0.88rem; color: #fff; cursor: pointer; background: var(--bg-input); border: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center; transition: var(--transition);">
+            <div class="assign-client-item" data-email="${escapeHtml(c.email)}" data-name="${escapeHtml(clientName)}" style="padding: 12px 14px; border-radius: 12px; font-size: 0.88rem; color: #fff; cursor: pointer; background: var(--bg-input); border: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center; transition: var(--transition);">
               <div style="display: flex; flex-direction: column; text-align: left;">
-                <span class="item-name" style="font-weight: 700; color: #ffffff;">${clientName}</span>
-                <span style="color: var(--text-muted); font-size: 0.76rem; font-weight: 400; margin-top: 2px;">${c.email}</span>
+                <span class="item-name" style="font-weight: 700; color: #ffffff;">${escapeHtml(clientName)}</span>
+                <span style="color: var(--text-muted); font-size: 0.76rem; font-weight: 400; margin-top: 2px;">${escapeHtml(c.email)}</span>
               </div>
               <i class="fa-solid fa-check item-check-icon" style="font-size: 0.9rem; color: var(--gold-accent); display: none;"></i>
             </div>
@@ -752,7 +759,7 @@ function openAssignMasterModal(template) {
 
   cancelBtn.onclick = () => {
     modal.style.display = 'none';
-    if (modalCard) modalCard.style.cssText = '';
+    restoreModal();
   };
 
   okBtn.onclick = () => {
@@ -771,7 +778,7 @@ function openAssignMasterModal(template) {
 
     saveTemplates(templates);
     modal.style.display = 'none';
-    if (modalCard) modalCard.style.cssText = '';
+    restoreModal();
 
     const msg = selectedEmails.length === 1 
       ? `Schema "${template.name}" is succesvol toegewezen!` 

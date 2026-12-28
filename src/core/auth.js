@@ -3,6 +3,7 @@
 // Beheert inloggen, registreren, uitloggen en profielbeheer (< 200 regels)
 // ==========================================================================
 
+import { showAlert } from '../components/alert.js';
 import { state } from './state.js';
 import { getUsers, saveUsers, getCurrentUserEmail, setCurrentUserEmail, renameUserEmail } from './storage.js';
 import { renderCoachModalClientsList } from '../coach/coachClients.js';
@@ -86,6 +87,7 @@ export function login(callbacks = {}) {
   const password = passInput?.value.trim();
 
   if (!email || !password) {
+    showAlert('Gegevens Ontbreken', 'Vul je e-mailadres en wachtwoord in.');
     return;
   }
 
@@ -93,6 +95,7 @@ export function login(callbacks = {}) {
   const user = users.find(u => u.email.toLowerCase() === email && u.password === password);
 
   if (!user) {
+    showAlert('Inloggen Mislukt', 'E-mailadres of wachtwoord klopt niet.');
     return;
   }
 
@@ -126,11 +129,18 @@ export function register(callbacks = {}) {
   const role = roleRadio ? roleRadio.value : 'client';
 
   if (!firstName || !lastName || !dob || !email || !password) {
+    showAlert('Gegevens Ontbreken', 'Vul alle velden in om een account te maken.');
+    return;
+  }
+
+  if (!document.getElementById('regEmail').validity.valid) {
+    showAlert('Ongeldig E-mailadres', 'Controleer of je e-mailadres juist geschreven is.');
     return;
   }
 
   let users = getUsers();
   if (users.some(u => u.email.toLowerCase() === email)) {
+    showAlert('E-mailadres In Gebruik', 'Er bestaat al een account met dit e-mailadres.');
     return;
   }
 
@@ -297,6 +307,7 @@ export function saveProfileChanges() {
   const password = document.getElementById('profPassword')?.value.trim();
 
   if (!firstName || !lastName || !email) {
+    showAlert('Gegevens Ontbreken', 'Voornaam, achternaam en e-mailadres zijn verplicht.');
     return;
   }
 
@@ -304,7 +315,7 @@ export function saveProfileChanges() {
   const emailChanged = email !== oldEmail.toLowerCase();
 
   if (emailChanged && getUsers().some(u => u.email.toLowerCase() === email)) {
-    showProfileAlert('E-mailadres In Gebruik', 'Er bestaat al een account met dit e-mailadres.');
+    showAlert('E-mailadres In Gebruik', 'Er bestaat al een account met dit e-mailadres.');
     return;
   }
 
@@ -335,22 +346,6 @@ export function saveProfileChanges() {
   toggleProfileModal();
 }
 
-function showProfileAlert(title, text) {
-  const modal = document.getElementById('customConfirmModal');
-  if (!modal) return;
-
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  document.getElementById('confirmModalTitle').innerText = title;
-  document.getElementById('confirmModalText').innerText = text;
-  cancelBtn.style.display = 'none';
-  modal.style.display = 'flex';
-
-  document.getElementById('confirmModalOkBtn').onclick = () => {
-    modal.style.display = 'none';
-    cancelBtn.style.display = 'inline-block';
-  };
-}
-
 export function linkCoachByCode() {
   const codeInput = document.getElementById('inputCoachCode');
   const code = codeInput?.value.trim().toUpperCase();
@@ -360,6 +355,7 @@ export function linkCoachByCode() {
   const coach = users.find(u => u.role === 'coach' && u.coachId && u.coachId.toUpperCase() === code);
 
   if (!coach) {
+    showAlert('Coach Niet Gevonden', 'Er is geen coach met deze ID. Controleer de code en probeer opnieuw.');
     return;
   }
 

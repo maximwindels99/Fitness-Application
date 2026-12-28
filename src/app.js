@@ -17,7 +17,7 @@ import {
   renderTemplates, toggleNewTemplateForm, addExerciseToTemplate, 
   saveTemplate 
 } from './client/clientTemplates.js';
-import { startWorkoutFromTemplate } from './client/workoutTracker.js';
+import { startWorkoutFromTemplate, restoreActiveWorkout } from './client/workoutTracker.js';
 import { 
   renderHistory, closeEditHistoryModal, saveHistoryEdits 
 } from './client/clientHistory.js';
@@ -54,22 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // ------------------------------------------------------------------------
   // AUTH & REGISTRATIE HANDLERS
   // ------------------------------------------------------------------------
-  const loginBtn = document.getElementById('loginBtn');
-  if (loginBtn) {
-    loginBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      bootAuth('login');
-    });
-  }
-
-  const registerBtn = document.getElementById('registerBtn');
-  if (registerBtn) {
-    registerBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      bootAuth('register');
-    });
-  }
-
   document.getElementById('loginFormContainer')?.addEventListener('submit', (e) => {
     e.preventDefault();
     bootAuth('login');
@@ -111,6 +95,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('closeProfileModalBtn')?.addEventListener('click', toggleProfileModal);
   document.getElementById('saveProfileBtn')?.addEventListener('click', saveProfileChanges);
   document.getElementById('btnLinkCoachCode')?.addEventListener('click', linkCoachByCode);
+  document.getElementById('inputCoachCode')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') linkCoachByCode();
+  });
   document.getElementById('logoutBtn')?.addEventListener('click', logout);
   document.getElementById('resetMockDataBtn')?.addEventListener('click', generateRandomMockData);
 
@@ -168,23 +155,28 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('agendaFilterDate')?.addEventListener('change', renderCoachSessions);
   document.getElementById('coachExerciseCategoryFilter')?.addEventListener('change', renderCoachExercisesList);
 
+  // Offline gebruik en installeren op de telefoon
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+  }
+
   // App opstarten met authenticatiecontrole
-  initAuth({
-    onClientLogin: () => switchClientTab('templates', { renderTemplates: () => renderTemplates(id => startWorkoutFromTemplate(id, () => renderTemplates())) }),
-    onCoachLogin: () => switchCoachTab('clients', { onClientsActive: () => renderCoachClientDropdown(onCoachClientSelected) })
-  });
+  initAuth(authCallbacks);
 
   updateProfileUI();
 });
 
-function bootAuth(type) {
-  const callbacks = {
-    onClientLogin: () => switchClientTab('templates', { renderTemplates: () => renderTemplates(id => startWorkoutFromTemplate(id, () => renderTemplates())) }),
-    onCoachLogin: () => switchCoachTab('clients', { onClientsActive: () => renderCoachClientDropdown(onCoachClientSelected) })
-  };
+const authCallbacks = {
+  onClientLogin: () => {
+    switchClientTab('templates', { renderTemplates: () => renderTemplates(id => startWorkoutFromTemplate(id, () => renderTemplates())) });
+    restoreActiveWorkout(renderTemplates);
+  },
+  onCoachLogin: () => switchCoachTab('clients', { onClientsActive: () => renderCoachClientDropdown(onCoachClientSelected) })
+};
 
-  if (type === 'login') login(callbacks);
-  if (type === 'register') register(callbacks);
+function bootAuth(type) {
+  if (type === 'login') login(authCallbacks);
+  if (type === 'register') register(authCallbacks);
 }
 
 function onCoachClientSelected(clientEmail) {

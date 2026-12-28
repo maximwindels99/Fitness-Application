@@ -3,6 +3,7 @@
 // Voortgangsgrafieken, 1RM berekeningen en historie per sporter (< 200 regels)
 // ==========================================================================
 
+import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory } from '../core/storage.js';
 import { calculate1RM } from '../core/utils.js';
@@ -65,7 +66,7 @@ export function renderCoachClientHistory() {
       const marginTop = exIdx > 0 ? 'margin-top: 10px;' : '';
       detailsHTML += `
         <div style="${marginTop}">
-          <strong style="color: var(--white); font-size: 0.9rem; display: block;">${exName}</strong>
+          <strong style="color: var(--white); font-size: 0.9rem; display: block;">${escapeHtml(exName)}</strong>
           ${setsLines}
         </div>
       `;
@@ -75,11 +76,11 @@ export function renderCoachClientHistory() {
 
     item.innerHTML = `
       <div style="margin-bottom: 8px;">
-        <h3 style="margin: 0; font-size: 1.1rem; color: var(--white);">${h.workoutName}</h3>
+        <h3 style="margin: 0; font-size: 1.1rem; color: var(--white);">${escapeHtml(h.workoutName)}</h3>
       </div>
       <div class="coach-history-details-container" style="display: none; margin-bottom: 10px; padding-top: 8px; border-top: 1px solid var(--glass-border);">${detailsHTML}</div>
       <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.05);">
-        <div style="display: flex; gap: 12px; align-items: center;">${durationInfo}<span style="font-size: 0.85rem; font-weight: 700; color: var(--gold-accent);">${h.date}</span></div>
+        <div style="display: flex; gap: 12px; align-items: center;">${durationInfo}<span style="font-size: 0.85rem; font-weight: 700; color: var(--gold-accent);">${escapeHtml(h.date)}</span></div>
         <button type="button" class="btn-action-icon secondary btn-toggle-coach-det" title="Bekijk details" style="width: 32px !important; height: 32px !important; padding: 0 !important; min-width: 32px;">
           <i class="fa-solid fa-eye" style="font-size: 0.85rem;"></i>
         </button>
@@ -164,7 +165,7 @@ export function updateCoachProgressChart() {
       <!-- CUSTOM PILVORMIGE DROPDOWN (Enkel oefeningnaam bij selectie) -->
       <div class="coach-ex-dropdown-wrapper" style="position: relative; width: 100%; margin-bottom: 16px;">
         <div id="coachExDropdownTrigger" class="inline-client-select" style="width: 100%; display: flex; justify-content: space-between; align-items: center; cursor: pointer; background: var(--bg-input); padding: 12px 16px; border-radius: var(--pill-radius); border: 1px solid var(--glass-border);">
-          <span id="coachExDropdownLabel" style="font-size: 0.9rem; font-weight: 600; color: var(--white);">${currentEx ? currentEx.name : '-- Kies Oefening --'}</span>
+          <span id="coachExDropdownLabel" style="font-size: 0.9rem; font-weight: 600; color: var(--white);">${escapeHtml(currentEx ? currentEx.name : '-- Kies Oefening --')}</span>
           <i class="fa-solid fa-chevron-down" style="font-size: 0.82rem; color: var(--text-muted);"></i>
         </div>
         <div id="coachExDropdownMenu" class="custom-dropdown-menu" style="display: none; width: 100%; position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin-top: 6px; padding: 8px; background: #121927; border: 1px solid var(--glass-border); border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.7); max-height: 220px; overflow-y: auto;"></div>
@@ -255,8 +256,8 @@ export function updateCoachProgressChart() {
       margin-bottom: 2px;
     `;
     item.innerHTML = `
-      <span style="font-size: 0.88rem; font-weight: 600; color: ${isSelected ? 'var(--gold-accent)' : '#fff'}; flex: 1;">${ex.name}</span>
-      <span class="exercise-badge" style="font-size: 0.72rem; padding: 4px 8px; margin: 0; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); border-radius: 6px; color: var(--text-muted); font-weight: 500; white-space: nowrap;">${catStr}</span>
+      <span style="font-size: 0.88rem; font-weight: 600; color: ${isSelected ? 'var(--gold-accent)' : '#fff'}; flex: 1;">${escapeHtml(ex.name)}</span>
+      <span class="exercise-badge" style="font-size: 0.72rem; padding: 4px 8px; margin: 0; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); border-radius: 6px; color: var(--text-muted); font-weight: 500; white-space: nowrap;">${escapeHtml(catStr)}</span>
     `;
 
     item.onmouseover = () => { if (ex.id !== state.selectedCoachExerciseId) item.style.background = 'rgba(255, 255, 255, 0.05)'; };

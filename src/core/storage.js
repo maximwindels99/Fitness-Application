@@ -43,6 +43,12 @@ export function renameUserEmail(oldEmail, newEmail) {
   migrate(SESSIONS_KEY, ['clientEmail', 'coachEmail']);
   migrate('aqm_master_templates', ['coachEmail', 'sharedByCoachEmail']);
 
+  const workout = getActiveWorkout(oldEmail);
+  if (workout) {
+    saveActiveWorkout(newEmail, workout);
+    clearActiveWorkout(oldEmail);
+  }
+
   const categories = localStorage.getItem(`aqm_custom_categories_${oldEmail}`);
   if (categories) {
     localStorage.setItem(`aqm_custom_categories_${newEmail}`, categories);
@@ -110,4 +116,21 @@ export function getCustomExercises() {
 
 export function saveCustomExercises(exercises) {
   localStorage.setItem(CUSTOM_EXERCISES_KEY, JSON.stringify(exercises));
+}
+
+/**
+ * Lopende workout per gebruiker, zodat herladen niets wist
+ */
+const activeWorkoutKey = (email) => `aqm_active_workout_${email.toLowerCase()}`;
+
+export function getActiveWorkout(email) {
+  return JSON.parse(localStorage.getItem(activeWorkoutKey(email)));
+}
+
+export function saveActiveWorkout(email, workout) {
+  localStorage.setItem(activeWorkoutKey(email), JSON.stringify(workout));
+}
+
+export function clearActiveWorkout(email) {
+  localStorage.removeItem(activeWorkoutKey(email));
 }
