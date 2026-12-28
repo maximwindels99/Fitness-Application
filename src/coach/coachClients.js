@@ -7,7 +7,7 @@ import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getUsers, sync } from '../core/storage.js';
 import { supabase } from '../core/supabase.js';
-import { showAlert } from '../components/alert.js';
+import { showAlert, showConfirm } from '../components/alert.js';
 import { renderCoachClientHistory, updateCoachProgressChart } from './coachProgress.js';
 import { renderCoachClientTemplates } from './coachTemplates.js';
 
@@ -59,6 +59,10 @@ export function renderCoachClientDropdown(onSelectCallback) {
     menu.style.display = "none";
     const subTabs = document.getElementById('coachClientSubTabsContainer');
     if (subTabs) subTabs.style.display = 'none';
+    state.selectedClientEmail = null;
+    ['coachClientHistoryList', 'coachClientChartView', 'coachClientTemplatesList'].forEach(id => {
+      document.getElementById(id).innerHTML = '';
+    });
     return;
   }
 
@@ -194,9 +198,9 @@ export function renderCoachModalClientsList() {
     item.innerHTML = `
       <div style="display: flex; flex-direction: column; text-align: left;">
         <strong style="color: #ffffff; font-size: 0.92rem; font-weight: 700;">${escapeHtml(displayName)}</strong>
-        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 400; margin-top: 2px;">${escapeHtml(c.email)}</span>
+        <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 400; margin-top: 2px;">${escapeHtml(c.email)}</span>
       </div>
-      <button type="button" class="btn-unlink-client-item" style="background: transparent; border: 1px solid rgba(255, 69, 58, 0.6); color: var(--danger); font-size: 0.78rem; font-weight: 600; padding: 5px 12px; border-radius: var(--pill-radius); cursor: pointer; transition: var(--transition);">
+      <button type="button" class="btn-unlink-client-item" style="background: transparent; border: 1px solid rgba(255, 69, 58, 0.6); color: var(--danger); font-size: 0.8rem; font-weight: 600; padding: 5px 12px; border-radius: var(--pill-radius); cursor: pointer; transition: var(--transition);">
         Ontkoppel
       </button>
     `;
@@ -213,29 +217,7 @@ export function renderCoachModalClientsList() {
  * Vraagt bevestiging via de Custom Confirm Modal om een sporter te ontkoppelen.
  */
 function confirmUnlinkClient(client) {
-  const confirmModal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
-
-  if (!confirmModal) return;
-
-  const displayName = client.firstName && client.lastName ? `${client.firstName} ${client.lastName}` : (client.name || client.email);
-
-  if (titleEl) titleEl.innerText = "Sporter Ontkoppelen";
-  if (textEl) textEl.innerText = `Weet je zeker dat je de koppeling met ${displayName} wilt opheffen?`;
-  if (cancelBtn) cancelBtn.style.display = 'inline-block';
-
-  confirmModal.style.display = 'flex';
-
-  cancelBtn.onclick = () => {
-    confirmModal.style.display = 'none';
-  };
-
-  okBtn.onclick = async () => {
-    confirmModal.style.display = 'none';
-
+  showConfirm('Sporter Ontkoppelen', `Weet je zeker dat je de koppeling met ${client.name} wilt opheffen? Geplande sessies met deze sporter vervallen.`, async () => {
     const { error } = await supabase.rpc('unlink_coach', { client: client.id });
     if (error) {
       showAlert('Niet Gelukt', 'Ontkoppelen is niet gelukt. Controleer je verbinding en probeer opnieuw.');
@@ -245,5 +227,5 @@ function confirmUnlinkClient(client) {
     await sync();
     renderCoachModalClientsList();
     renderCoachClientDropdown();
-  };
+  });
 }

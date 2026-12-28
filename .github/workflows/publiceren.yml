@@ -1,0 +1,48 @@
+# Test elke wijziging en publiceert main pas als alle tests slagen.
+# Vereist: Settings > Pages > Source = "GitHub Actions"
+name: Testen en publiceren
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publiceren-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  testen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test
+
+  publiceren:
+    needs: testen
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enkel de app zelf publiceren
+        run: |
+          mkdir site
+          cp -R index.html privacy.html style.css sw.js manifest.webmanifest CNAME Images src site/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v5

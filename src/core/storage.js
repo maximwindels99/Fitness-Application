@@ -253,6 +253,7 @@ function saveList(table, items, toApp, toRow) {
   });
 }
 
+const MAX_NOTE_LENGTH = 500;
 const toNumber = (value) => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
 
 /**
@@ -263,6 +264,7 @@ function cleanExercises(exercises) {
   return (Array.isArray(exercises) ? exercises : []).filter(Boolean).map(ex => ({
     exerciseId: String(ex.exerciseId ?? ''),
     ...(ex.name && { name: String(ex.name) }),
+    ...(ex.note && { note: String(ex.note).slice(0, MAX_NOTE_LENGTH) }),
     sets: (Array.isArray(ex.sets) ? ex.sets : []).filter(Boolean).map(s => ({
       weight: toNumber(s.weight),
       reps: toNumber(s.reps),
@@ -277,11 +279,11 @@ function cleanExercises(exercises) {
  */
 function withNames(exercises, existing) {
   const saved = cleanExercises(existing?.exercises);
-  return cleanExercises(exercises).map(({ exerciseId, name, sets }) => {
-    const known = cache.exercises.find(row => row.id === exerciseId && !row.hidden)?.name
+  return cleanExercises(exercises).map(({ name, ...ex }) => {
+    const known = cache.exercises.find(row => row.id === ex.exerciseId && !row.hidden)?.name
       || name
-      || saved.find(ex => ex.exerciseId === exerciseId)?.name;
-    return { exerciseId, ...(known && { name: known }), sets };
+      || saved.find(old => old.exerciseId === ex.exerciseId)?.name;
+    return { ...ex, ...(known && { name: known }) };
   });
 }
 

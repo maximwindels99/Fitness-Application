@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AQM Fitness App</title>
 
   <!-- INSTALLEERBAAR OP DE TELEFOON -->
@@ -21,8 +21,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Vaste versies met controlegetal: een update kan de app niet onverwacht breken -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js" integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -160,6 +161,7 @@
           <div>
             <span class="active-label">ACTIEVE WORKOUT</span>
             <h3 id="activeWorkoutTitle" style="margin: 0; color: var(--text-main);">Workout</h3>
+            <button type="button" id="activeWorkoutReturnBtn" class="btn-return-workout">Terug naar workout <i class="fa-solid fa-chevron-right"></i></button>
           </div>
           
           <div class="timer-display-box">
@@ -168,6 +170,13 @@
             <button type="button" id="activeWorkoutPauseBtn" class="btn-timer-pause" title="Pauzeren/Hervatten">
               <i class="fa-solid fa-pause"></i>
             </button>
+          </div>
+
+          <div id="restTimer" class="rest-timer" style="display: none;">
+            <span id="restTimerText" role="status">Rust</span>
+            <button type="button" id="restMinusBtn" title="15 seconden minder rust">-15</button>
+            <button type="button" id="restPlusBtn" title="15 seconden meer rust">+15</button>
+            <button type="button" id="restStopBtn" title="Rust overslaan"><i class="fa-solid fa-xmark"></i></button>
           </div>
         </div>
 
@@ -206,9 +215,7 @@
         <div id="historyList"></div>
       </section>
 
-      <section id="tabProgress" class="client-tab-content" style="display: none;">
-        <div class="card progress-card"></div>
-      </section>
+      <section id="tabProgress" class="client-tab-content" style="display: none;"></section>
 
       <section id="tabSessions" class="client-tab-content" style="display: none;">
         <div id="clientSessionsList"></div>
@@ -310,11 +317,11 @@
           <!-- DATUM EN TIJDSTIP NETJES NAAST ELKAAR -->
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 700; color: var(--gold-accent); margin-bottom: 6px; text-transform: uppercase;">Datum</label>
+              <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--gold-accent); margin-bottom: 6px; text-transform: uppercase;">Datum</label>
               <input type="date" id="sessionDate" class="auth-select" style="width: 100%; height: 42px !important; background: var(--bg-input) !important; color: #fff !important; border: 1px solid var(--glass-border) !important; border-radius: var(--pill-radius) !important; padding: 0 12px !important; color-scheme: dark; outline: none;">
             </div>
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 700; color: var(--gold-accent); margin-bottom: 6px; text-transform: uppercase;">Tijdstip</label>
+              <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--gold-accent); margin-bottom: 6px; text-transform: uppercase;">Tijdstip</label>
               <input type="time" id="sessionTime" class="auth-select" style="width: 100%; height: 42px !important; background: var(--bg-input) !important; color: #fff !important; border: 1px solid var(--glass-border) !important; border-radius: var(--pill-radius) !important; padding: 0 12px !important; color-scheme: dark; outline: none;">
             </div>
           </div>
@@ -380,7 +387,7 @@
 
           <!-- MEERDERE CATEGORIEËN SELECTIE VIA MULTI-SELECT CUSTOM DROPDOWN -->
           <div style="margin-bottom: 14px;">
-            <label style="display: block; font-size: 0.78rem; font-weight: 700; color: var(--gold-accent); margin-bottom: 6px; text-transform: uppercase;">Categorieën / Spiergroepen</label>
+            <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--gold-accent); margin-bottom: 6px; text-transform: uppercase;">Categorieën / Spiergroepen</label>
             <div class="custom-dropdown-wrapper" style="position: relative;">
               <input type="text" id="newExCategorySearchInput" placeholder="Klik om categorieën te kiezen..." readonly autocomplete="off" style="width: 100%; height: 42px !important; padding: 10px 14px !important; font-size: 0.9rem; background: var(--bg-input) !important; color: #fff !important; border: 1px solid var(--glass-border) !important; border-radius: var(--pill-radius) !important; outline: none; cursor: pointer;">
               <input type="hidden" id="newExCategory" value="">
@@ -549,7 +556,7 @@
         </div>
 
         <div id="clientLinkedBox" style="display: none; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--glass-border); border-radius: 14px; padding: 14px; text-align: center;">
-          <span style="font-size: 0.78rem; color: var(--text-muted); display: block; font-weight: 600; text-transform: uppercase;">Mijn Coach</span>
+          <span style="font-size: 0.8rem; color: var(--text-muted); display: block; font-weight: 600; text-transform: uppercase;">Mijn Coach</span>
           <strong id="linkedCoachNameDisplay" style="font-size: 1.15rem; color: var(--gold-accent); display: block; font-weight: 700; margin: 4px 0 2px 0;">-</strong>
           <span id="linkedCoachCodeDisplay" style="font-size: 0.8rem; color: var(--text-muted); display: block; font-weight: 500; margin-bottom: 12px;">-</span>
           <button type="button" id="btnUnlinkCoach" class="outline full-width btn-pill" style="border-color: var(--danger); color: var(--danger); font-size: 0.82rem; padding: 8px 12px; font-weight: 600;">
@@ -649,17 +656,18 @@
     </div>
   </div>
 
-  <!-- POP-UP WANNEER WORKOUT NOG NIET IS AFGEVINKT -->
+  <!-- POP-UP WANNEER NIET ALLE SETS ZIJN AFGEVINKT -->
   <div id="workoutNotFinishedModal" class="modal-overlay" style="display: none;">
     <div class="modal-card" style="max-width: 340px; text-align: center;">
       <div style="width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 159, 10, 0.15); color: var(--gold-accent); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto; font-size: 1.25rem;">
         <i class="fa-solid fa-triangle-exclamation"></i>
       </div>
-      <h3 style="margin: 0 0 8px 0; color: var(--text-main); font-size: 1.15rem; font-weight: 700;">Workout Niet Voltooid</h3>
-      <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0 0 20px 0; line-height: 1.45;">
-        Je hebt nog niet alle sets afgevinkt. Vink de resterende sets af met het vinkje (✓) of verwijder de oefeningen/sets die je niet hebt gedaan.
-      </p>
-      <button type="button" id="closeWorkoutNotFinishedBtn" class="btn-primary full-width btn-pill" style="padding: 10px 14px !important; font-size: 0.9rem !important;">Begrepen</button>
+      <h3 id="workoutNotFinishedTitle" style="margin: 0 0 8px 0; color: var(--text-main); font-size: 1.15rem; font-weight: 700;"></h3>
+      <p id="workoutNotFinishedText" style="color: var(--text-muted); font-size: 0.85rem; margin: 0 0 20px 0; line-height: 1.45;"></p>
+      <div style="display: flex; gap: 10px;">
+        <button type="button" id="closeWorkoutNotFinishedBtn" class="secondary flex-1 btn-pill" style="padding: 10px 14px !important; font-size: 0.9rem !important;">Verder trainen</button>
+        <button type="button" id="finishAnywayBtn" class="btn-primary flex-1 btn-pill" style="padding: 10px 14px !important; font-size: 0.9rem !important;">Afronden</button>
+      </div>
     </div>
   </div>
 

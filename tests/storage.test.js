@@ -163,3 +163,11 @@ test('bewaren zonder verschil verstuurt niets', async () => {
   storage.saveTemplates(storage.getTemplates());
   assert.equal(storage.hasPendingChanges(), false);
 });
+
+test('notitie bij een oefening blijft bewaard', async () => {
+  await storage.sync();
+  storage.saveWorkoutsHistory([{ id: T1, userEmail: email, workoutName: 'W', timestamp: 1, duration: '1', exercises: [{ exerciseId: 'a', note: 'x'.repeat(600), sets: [] }] }]);
+  await settle();
+  assert.equal(server.workouts[0].exercises[0].note.length, 500);
+  assert.equal(storage.getWorkoutsHistory()[0].exercises[0].note.length, 500);
+});

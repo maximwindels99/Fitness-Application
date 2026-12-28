@@ -42,6 +42,9 @@ export function switchClientTab(tab, renderCallbacks = {}) {
   document.getElementById('tabProgress').style.display = tab === 'progress' ? 'block' : 'none';
   document.getElementById('tabSessions').style.display = tab === 'sessions' ? 'block' : 'none';
 
+  // Op andere tabbladen blijft enkel de balk van een lopende workout staan
+  document.getElementById('activeWorkoutCard')?.classList.toggle('collapsed', tab !== 'templates');
+
   const fabBtn = document.getElementById('floatingAddTemplateBtn');
   const templateForm = document.getElementById('newTemplateCard');
 

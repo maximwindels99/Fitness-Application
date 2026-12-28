@@ -7,8 +7,10 @@ import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state, resetActiveWorkoutState } from '../core/state.js';
 import { getWorkoutsHistory, saveWorkoutsHistory, getTemplates, getActiveWorkout, saveActiveWorkout, clearActiveWorkout } from '../core/storage.js';
 import { resolveExercise } from '../data/exercisesData.js';
-import { formatTimerTime, generateUniqueId } from '../core/utils.js';
+import { formatTimerTime, generateUniqueId, keepCompletedSets } from '../core/utils.js';
 import { renderTemplates } from './clientTemplates.js';
+import { showConfirm } from '../components/alert.js';
+import { startRest, stopRest } from './restTimer.js';
 
 /**
  * Start of hervat de live workout-timer.
@@ -67,6 +69,7 @@ function readActiveExercises() {
   return Array.from(document.querySelectorAll('#activeExercisesContainer .active-exercise-block')).map(block => ({
     exerciseId: block.dataset.exerciseId,
     name: block.dataset.exerciseName,
+    note: block.querySelector('.exercise-note-input').value.trim(),
     sets: Array.from(block.querySelectorAll('.active-set-row-grid')).map(row => ({
       weight: row.querySelector('.act-weight').value,
       reps: row.querySelector('.act-reps').value,
@@ -126,29 +129,20 @@ function updateTimerUI() {
 }
 
 /**
- * Controleert of alle momenteel aanwezige sets afgevinkt zijn.
+ * Telt de sets op het scherm en hoeveel daarvan afgevinkt zijn.
+ */
+function countSets() {
+  const buttons = document.querySelectorAll('#activeExercisesContainer .btn-check-set');
+  const done = document.querySelectorAll('#activeExercisesContainer .btn-check-set.completed');
+  return { total: buttons.length, done: done.length };
+}
+
+/**
+ * Bewaart de voortgang en licht de afrondknop op zodra er een set afgevinkt is.
  */
 export function checkWorkoutCompletionState() {
-  const finishBtn = document.getElementById('activeWorkoutFinishBtn');
-  if (!finishBtn) return;
-
   persistActiveWorkout();
-
-  const allCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set');
-  
-  if (allCheckBtns.length === 0) {
-    finishBtn.classList.add('btn-finish-disabled');
-    return;
-  }
-
-  const completedCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set.completed');
-  const isAllCompleted = allCheckBtns.length === completedCheckBtns.length;
-
-  if (isAllCompleted) {
-    finishBtn.classList.remove('btn-finish-disabled');
-  } else {
-    finishBtn.classList.add('btn-finish-disabled');
-  }
+  document.getElementById('activeWorkoutFinishBtn')?.classList.toggle('btn-finish-disabled', countSets().done === 0);
 }
 
 /**
@@ -161,6 +155,7 @@ export function stopAndResetWorkoutUI(onRenderTemplates) {
   }
   
   resetActiveWorkoutState();
+  stopRest();
   if (state.currentUser) clearActiveWorkout(state.currentUser.email);
 
   const card = document.getElementById('activeWorkoutCard');
@@ -184,7 +179,7 @@ export function stopAndResetWorkoutUI(onRenderTemplates) {
  * Annuleert de actieve workout via de Custom Confirm Modal.
  */
 export function cancelActiveWorkout(onRenderTemplates) {
-  showCustomConfirm(
+  showConfirm(
     "Workout Annuleren",
     "Weet je zeker dat je de huidige workout wilt sluiten? Je voortgang wordt niet opgeslagen.",
     () => stopAndResetWorkoutUI(onRenderTemplates)
@@ -192,36 +187,30 @@ export function cancelActiveWorkout(onRenderTemplates) {
 }
 
 /**
- * Haalt de prestaties op van de vorige keer dat een oefening is uitgevoerd.
+ * Zoekt hoe een oefening de vorige keer ging. Staat ze meer dan eens in een
+ * workout, dan wordt de zoveelste keer met dezelfde keer vergeleken.
  */
-export function getLastPerformance(exerciseId) {
+export function getLastPerformance(exerciseId, occurrence = 0) {
   const history = getWorkoutsHistory().filter(h => h.userEmail === state.currentUser?.email);
-  for (let workout of history) {
-    for (let ex of workout.exercises) {
-      if (ex.exerciseId === exerciseId) return ex.sets;
-    }
+  for (const workout of history) {
+    const match = workout.exercises.filter(ex => ex.exerciseId === exerciseId)[occurrence];
+    if (match?.sets.length > 0) return match;
   }
   return null;
 }
 
 /**
- * Voegt handmatig een set toe aan het actieve oefeningenblok.
+ * Voegt een set toe aan dit oefeningenblok, ingevuld zoals de set erboven.
  */
-export function addSetToActiveExercise(exerciseId) {
-  const exDiv = document.querySelector(`.active-exercise-block[data-exercise-id="${exerciseId}"]`);
-  if (!exDiv) return;
+function addSet(setsContainer, lastSets) {
+  const count = setsContainer.children.length;
+  const previousRow = setsContainer.lastElementChild;
+  const set = {
+    weight: previousRow?.querySelector('.act-weight').value ?? '',
+    reps: previousRow?.querySelector('.act-reps').value ?? ''
+  };
 
-  const setsContainer = exDiv.querySelector('.active-sets-list');
-  if (!setsContainer) return;
-
-  const currentSetsCount = setsContainer.children.length;
-  const lastSets = getLastPerformance(exerciseId);
-  let lastInfo = '-';
-  if (lastSets && lastSets[currentSetsCount]) {
-    lastInfo = `${lastSets[currentSetsCount].weight}kg × ${lastSets[currentSetsCount].reps}`;
-  }
-
-  setsContainer.appendChild(createActiveSetRow(currentSetsCount + 1, "", "", lastInfo));
+  setsContainer.appendChild(createActiveSetRow(count + 1, set, lastSets[count]));
   updateActiveSetRowsUI(setsContainer);
   checkWorkoutCompletionState();
 }
@@ -303,14 +292,9 @@ function openWorkout(template, startTimer, onRenderTemplates) {
   const finishBtn = document.getElementById('activeWorkoutFinishBtn');
   if (finishBtn) {
     finishBtn.onclick = () => {
-      const allCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set');
-      const completedCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set.completed');
-
-      if (allCheckBtns.length === 0 || allCheckBtns.length !== completedCheckBtns.length) {
-        showNotFinishedModal();
-      } else {
-        finishWorkout(onRenderTemplates);
-      }
+      const { total, done } = countSets();
+      if (done > 0 && done === total) finishWorkout(onRenderTemplates);
+      else showNotFinishedModal(total, done, () => finishWorkout(onRenderTemplates));
     };
   }
 
@@ -321,11 +305,13 @@ function openWorkout(template, startTimer, onRenderTemplates) {
   if (!container) return;
   container.innerHTML = '';
 
-  template.exercises.forEach(ex => {
+  template.exercises.forEach((ex, exIndex) => {
     const exObj = resolveExercise(ex);
     const exName = exObj.name;
     const catStr = exObj ? (Array.isArray(exObj.category) ? exObj.category.join(', ') : exObj.category) : '';
-    const lastSets = getLastPerformance(ex.exerciseId);
+    const occurrence = template.exercises.slice(0, exIndex).filter(other => other.exerciseId === ex.exerciseId).length;
+    const last = getLastPerformance(ex.exerciseId, occurrence);
+    const lastSets = last?.sets || [];
 
     const exDiv = document.createElement('div');
     exDiv.className = 'active-exercise-block';
@@ -337,16 +323,12 @@ function openWorkout(template, startTimer, onRenderTemplates) {
     setsContainer.className = 'active-sets-list';
 
     ex.sets.forEach((s, idx) => {
-      let lastInfo = '-';
-      if (lastSets && lastSets[idx]) {
-        lastInfo = `${lastSets[idx].weight}kg × ${lastSets[idx].reps}`;
-      }
-      setsContainer.appendChild(createActiveSetRow(idx + 1, s.weight, s.reps, lastInfo, s.completed));
+      setsContainer.appendChild(createActiveSetRow(idx + 1, s, lastSets[idx]));
     });
 
     const videoBtnHTML = exObj && exObj.videoUrl ? `
       <div style="margin-top: 10px;">
-        <a href="${safeUrl(exObj.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.78rem; text-decoration: none; border-radius: 8px;">
+        <a href="${safeUrl(exObj.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.8rem; text-decoration: none; border-radius: 8px;">
           <i class="fa-solid fa-play"></i> Video
         </a>
       </div>
@@ -370,13 +352,13 @@ function openWorkout(template, startTimer, onRenderTemplates) {
 
       <div class="active-ex-info-box" style="display: none; background: rgba(255, 159, 10, 0.06); border: 1px solid rgba(255, 159, 10, 0.2); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.4;">
         <div style="margin-bottom: 6px;">
-          <span class="exercise-badge" style="font-size: 0.72rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>
+          <span class="exercise-badge" style="font-size: 0.75rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>
         </div>
         <div>${escapeHtml(exObj ? (exObj.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.') : '')}</div>
         ${videoBtnHTML}
       </div>
       
-      <div class="active-set-header" style="display: grid; grid-template-columns: 28px 1fr 1fr 1fr 34px 34px; gap: 6px; align-items: center; font-size: 0.7rem; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; text-align: center;">
+      <div class="active-set-header" style="display: grid; grid-template-columns: 28px 1fr 1fr 1fr 36px 34px; gap: 6px; align-items: center; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; text-align: center;">
         <span>SET</span>
         <span>KG</span>
         <span>REPS</span>
@@ -408,11 +390,15 @@ function openWorkout(template, startTimer, onRenderTemplates) {
 
     const addSetBtn = document.createElement('button');
     addSetBtn.type = 'button';
-    addSetBtn.style.cssText = 'background: transparent; border: 1px solid var(--gold-accent); color: var(--gold-accent); font-size: 0.78rem; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; margin-top: 8px; transition: var(--transition);';
+    addSetBtn.style.cssText = 'background: transparent; border: 1px solid var(--gold-accent); color: var(--gold-accent); font-size: 0.8rem; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; margin-top: 8px; transition: var(--transition);';
     addSetBtn.innerText = '+ Set';
-    addSetBtn.onclick = () => addSetToActiveExercise(ex.exerciseId);
+    addSetBtn.onclick = () => addSet(setsContainer, lastSets);
 
     exDiv.appendChild(addSetBtn);
+    exDiv.insertAdjacentHTML('beforeend', `
+      ${last?.note ? `<div class="exercise-note"><i class="fa-regular fa-note-sticky"></i> Vorige keer: ${escapeHtml(last.note)}</div>` : ''}
+      <textarea class="exercise-note-input" rows="1" maxlength="500" placeholder="Notitie, bv. zitting op stand 4" aria-label="Notitie bij ${escapeHtml(exName)}">${escapeHtml(ex.note || '')}</textarea>
+    `);
     container.appendChild(exDiv);
   });
 
@@ -421,12 +407,27 @@ function openWorkout(template, startTimer, onRenderTemplates) {
   activeCard?.scrollIntoView({ behavior: 'smooth' });
 }
 
-function showNotFinishedModal() {
+/**
+ * Vraagt wat er moet gebeuren met sets die niet afgevinkt zijn.
+ */
+function showNotFinishedModal(total, done, onFinish) {
   const modal = document.getElementById('workoutNotFinishedModal');
-  const closeBtn = document.getElementById('closeWorkoutNotFinishedBtn');
+  const finishBtn = document.getElementById('finishAnywayBtn');
+  const skipped = total - done;
 
-  if (modal) modal.style.display = 'flex';
-  if (closeBtn) closeBtn.onclick = () => modal.style.display = 'none';
+  document.getElementById('workoutNotFinishedTitle').innerText = done ? 'Workout Afronden?' : 'Nog Niets Afgevinkt';
+  document.getElementById('workoutNotFinishedText').innerText = done
+    ? `${skipped} van de ${total} sets ${skipped === 1 ? 'is' : 'zijn'} niet afgevinkt. Rond je nu af, dan ${skipped === 1 ? 'wordt die set' : 'worden die sets'} niet bewaard.`
+    : 'Vink minstens één set af met het vinkje (✓) om je workout te bewaren.';
+
+  finishBtn.style.display = done ? '' : 'none';
+  modal.style.display = 'flex';
+
+  document.getElementById('closeWorkoutNotFinishedBtn').onclick = () => { modal.style.display = 'none'; };
+  finishBtn.onclick = () => {
+    modal.style.display = 'none';
+    onFinish();
+  };
 }
 
 /**
@@ -453,95 +454,51 @@ function showSuccessModal(durationText, workoutName, onClosed) {
   }
 }
 
-function showCustomConfirm(title, text, onConfirm) {
-  const modal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
-
-  if (!modal) return;
-
-  if (titleEl) titleEl.innerText = title;
-  if (textEl) textEl.innerText = text;
-
-  modal.style.display = 'flex';
-
-  cancelBtn.onclick = () => {
-    modal.style.display = 'none';
-  };
-
-  okBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (typeof onConfirm === 'function') onConfirm();
-  };
-}
 
 /**
- * Maakt een enkele compacte set-rij aan.
+ * Maakt een enkele compacte set-rij aan. Een tik op "vorige" neemt die waarden over.
  */
-function createActiveSetRow(setNum, weight, reps, lastInfo, completed = false) {
+function createActiveSetRow(setNum, { weight, reps, completed = false }, lastSet) {
   const row = document.createElement('div');
   row.className = 'active-set-row-grid';
-  row.style.cssText = 'display: grid; grid-template-columns: 28px 1fr 1fr 1fr 34px 34px; gap: 6px; align-items: center; margin-bottom: 8px;';
 
   row.innerHTML = `
-    <span class="set-label" style="text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">${setNum}</span>
-    <input type="number" class="act-weight" value="${escapeHtml(weight)}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
-    <input type="number" class="act-reps" value="${escapeHtml(reps)}" placeholder="0" min="0" style="width: 100%; padding: 8px 2px; background: var(--bg-input); border: 1px solid var(--glass-border); color: #fff; border-radius: 8px; text-align: center; font-size: 0.88rem; font-weight: 600; outline: none;">
-    <span class="last-perf-compact" style="text-align: center; font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(lastInfo)}</span>
-    
-    <button type="button" class="btn-check-set ${completed ? 'completed' : ''}" style="height: 32px; width: 34px; border-radius: 8px; background: ${completed ? 'var(--gold-accent)' : 'rgba(255, 255, 255, 0.05)'}; border: 1px solid ${completed ? 'var(--gold-accent)' : 'var(--glass-border)'}; color: ${completed ? '#000' : 'var(--text-muted)'}; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: var(--transition);">
-      <i class="fa-solid fa-check" style="font-size: 0.8rem;"></i>
-    </button>
-
+    <span class="set-label">${setNum}</span>
+    <input type="number" class="act-weight" value="${escapeHtml(weight)}" placeholder="0" min="0" step="any" aria-label="Kg">
+    <input type="number" class="act-reps" value="${escapeHtml(reps)}" placeholder="0" min="0" aria-label="Herhalingen">
+    ${lastSet
+      ? `<button type="button" class="btn-use-last" title="Vorige waarden overnemen">${escapeHtml(lastSet.weight)}kg × ${escapeHtml(lastSet.reps)}</button>`
+      : '<span class="no-last">-</span>'}
+    <button type="button" class="btn-check-set ${completed ? 'completed' : ''}" title="Set afvinken"><i class="fa-solid fa-check"></i></button>
     <div class="set-action-cell" style="display: flex; justify-content: center; align-items: center;"></div>
   `;
+
+  row.querySelector('.btn-use-last')?.addEventListener('click', () => {
+    row.querySelector('.act-weight').value = lastSet.weight;
+    row.querySelector('.act-reps').value = lastSet.reps;
+    persistActiveWorkout();
+  });
 
   const checkBtn = row.querySelector('.btn-check-set');
   checkBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isDone = checkBtn.classList.toggle('completed');
-    if (isDone) {
-      checkBtn.style.background = 'var(--gold-accent)';
-      checkBtn.style.color = '#000';
-      checkBtn.style.borderColor = 'var(--gold-accent)';
-    } else {
-      checkBtn.style.background = 'rgba(255, 255, 255, 0.05)';
-      checkBtn.style.color = 'var(--text-muted)';
-      checkBtn.style.borderColor = 'var(--glass-border)';
-    }
-
     checkWorkoutCompletionState();
+
+    // Rusten heeft enkel zin als er nog een set komt
+    const { total, done } = countSets();
+    if (isDone && done < total) startRest();
+    else stopRest();
   });
 
   return row;
 }
 
 /**
- * Voltooit de actieve workout.
+ * Voltooit de actieve workout. Enkel afgevinkte sets worden bewaard.
  */
 export function finishWorkout(onRenderTemplates) {
-  const blocks = document.querySelectorAll('.active-exercise-block');
-  let loggedExercises = [];
-
-  blocks.forEach(block => {
-    const exId = block.dataset.exerciseId;
-    const weights = block.querySelectorAll('.act-weight');
-    const reps = block.querySelectorAll('.act-reps');
-    const checkBtns = block.querySelectorAll('.btn-check-set');
-    let sets = [];
-
-    weights.forEach((wInput, i) => {
-      sets.push({
-        weight: parseFloat(wInput.value) || 0,
-        reps: parseInt(reps[i].value) || 0,
-        completed: checkBtns[i].classList.contains('completed')
-      });
-    });
-
-    loggedExercises.push({ exerciseId: exId, name: block.dataset.exerciseName, sets });
-  });
+  const loggedExercises = keepCompletedSets(readActiveExercises());
 
   syncTimer();
   const formattedDuration = formatTimerTime(state.activeWorkout.timerSeconds);
@@ -568,6 +525,7 @@ export function finishWorkout(onRenderTemplates) {
   clearActiveWorkout(state.currentUser.email);
   clearInterval(state.activeWorkout.intervalId);
   resetActiveWorkoutState();
+  stopRest();
 
   showSuccessModal(formattedDuration, workoutName, () => {
     stopAndResetWorkoutUI(onRenderTemplates);

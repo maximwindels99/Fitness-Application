@@ -3,11 +3,13 @@
 // Inplannen, bewerken, filteren en historie-beheer van PT-sessies (< 200 regels)
 // ==========================================================================
 
-import { escapeHtml } from '../core/utils.js';
+import { escapeHtml, toLocalISODate } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getSessions, saveSessions, getUsers } from '../core/storage.js';
 import { updateCoachFabVisibility } from './coachNav.js';
 import { getLoadedClients } from './coachClients.js';
+import { showAlert, showConfirm } from '../components/alert.js';
+import { bindActionsDrawer } from '../components/cards.js';
 
 /**
  * Zet een YYYY-MM-DD string om naar DD/MM/YY
@@ -168,7 +170,7 @@ export function saveCoachSession() {
   const type = document.getElementById('sessionType')?.value.trim();
 
   if (!clientEmail || !date || !time || !type) {
-    showCustomAlert("Invoer Onvolledig", "Vul a.u.b. alle velden van de sessie in.");
+    showAlert("Invoer Onvolledig", "Vul a.u.b. alle velden van de sessie in.");
     return;
   }
 
@@ -267,7 +269,7 @@ export function renderCoachSessions() {
   if (clientFilter) mySessions = mySessions.filter(s => s.clientEmail === clientFilter);
   if (dateFilter) mySessions = mySessions.filter(s => s.date === dateFilter);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = toLocalISODate();
   if (!state.showAgendaHistory && !dateFilter) {
     mySessions = mySessions.filter(s => s.date >= todayStr);
   }
@@ -311,21 +313,7 @@ export function renderCoachSessions() {
       </div>
     `;
 
-    const toggleBtn = item.querySelector('.btn-actions-toggle');
-    const drawer = item.querySelector('.sliding-actions-drawer');
-
-    toggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isOpen = drawer.classList.contains('open');
-      
-      document.querySelectorAll('.sliding-actions-drawer.open').forEach(d => d.classList.remove('open'));
-      document.querySelectorAll('.btn-actions-toggle.active').forEach(b => b.classList.remove('active'));
-
-      if (!isOpen) {
-        drawer.classList.add('open');
-        toggleBtn.classList.add('active');
-      }
-    });
+    bindActionsDrawer(item);
 
     item.querySelector('.btn-edit-sess').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -339,77 +327,20 @@ export function renderCoachSessions() {
 
     list.appendChild(item);
   });
-
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('.card-action-bar')) {
-      document.querySelectorAll('.sliding-actions-drawer.open').forEach(d => d.classList.remove('open'));
-      document.querySelectorAll('.btn-actions-toggle.active').forEach(b => b.classList.remove('active'));
-    }
-  });
 }
 
 /**
  * Verwijdert een sessie uit de agenda via de Custom Confirm Modal.
  */
 export function deleteCoachSession(id) {
-  showCustomConfirm("Sessie Verwijderen", "Weet je zeker dat je deze geplande sessie wilt verwijderen?", () => {
+  showConfirm("Sessie Verwijderen", "Weet je zeker dat je deze geplande sessie wilt verwijderen?", () => {
     let sessions = getSessions().filter(s => s.id !== id);
     saveSessions(sessions);
     renderCoachSessions();
   });
 }
 
-function showCustomAlert(title, text) {
-  const modal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
 
-  if (!modal) {
-    alert(`${title}: ${text}`);
-    return;
-  }
-
-  if (titleEl) titleEl.innerText = title;
-  if (textEl) textEl.innerText = text;
-  if (cancelBtn) cancelBtn.style.display = 'none';
-
-  modal.style.display = 'flex';
-
-  okBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (cancelBtn) cancelBtn.style.display = 'inline-block';
-  };
-}
-
-function showCustomConfirm(title, text, onConfirm) {
-  const modal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
-
-  if (!modal) {
-    if (confirm(text)) onConfirm();
-    return;
-  }
-
-  if (titleEl) titleEl.innerText = title;
-  if (textEl) textEl.innerText = text;
-  if (cancelBtn) cancelBtn.style.display = 'inline-block';
-
-  modal.style.display = 'flex';
-
-  cancelBtn.onclick = () => {
-    modal.style.display = 'none';
-  };
-
-  okBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (typeof onConfirm === 'function') onConfirm();
-  };
-}
 
 // INITIËLE KOPPELING VAN EVENTS
 function initCoachAgendaListeners() {
@@ -517,10 +448,3 @@ if (document.readyState === 'loading') {
 } else {
   initCoachAgendaListeners();
 }
-
-// Global window bindings voor achterwaartse compatibiliteit
-window.toggleCoachSessionForm = toggleCoachSessionForm;
-window.saveCoachSession = saveCoachSession;
-window.toggleAgendaHistoryMode = toggleAgendaHistoryMode;
-
-export const deleteSession = deleteCoachSession;

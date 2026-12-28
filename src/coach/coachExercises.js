@@ -9,6 +9,8 @@ import { getCategories, addCategory, getFavorites, setFavorite, saveExercise } f
 import { generateUniqueId } from '../core/utils.js';
 import { updateCoachFabVisibility } from './coachNav.js';
 import { state } from '../core/state.js';
+import { showAlert, showConfirm } from '../components/alert.js';
+import { bindActionsDrawer } from '../components/cards.js';
 
 let isOnlyFavoritesFilterActive = false;
 let selectedFormCategories = [];
@@ -66,7 +68,7 @@ function renderSelectedFormCategoriesBadges() {
   }
 
   container.innerHTML = selectedFormCategories.map(cat => `
-    <span class="exercise-badge" style="margin: 0; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 159, 10, 0.2); color: var(--gold-accent); border: 1px solid var(--gold-accent);">
+    <span class="exercise-badge" style="margin: 0; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 159, 10, 0.2); color: var(--gold-accent); border: 1px solid var(--gold-accent);">
       ${escapeHtml(cat)}
       <i class="fa-solid fa-xmark remove-cat-btn" data-cat="${escapeHtml(cat)}" style="cursor: pointer; font-size: 0.75rem;"></i>
     </span>
@@ -370,21 +372,7 @@ export function renderCoachExercisesList() {
     });
 
     // Roterende optieknop + uitschuiflade
-    const toggleBtn = card.querySelector('.btn-actions-toggle');
-    const drawer = card.querySelector('.sliding-actions-drawer');
-
-    toggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isOpen = drawer.classList.contains('open');
-      
-      document.querySelectorAll('.sliding-actions-drawer.open').forEach(d => d.classList.remove('open'));
-      document.querySelectorAll('.btn-actions-toggle.active').forEach(b => b.classList.remove('active'));
-
-      if (!isOpen) {
-        drawer.classList.add('open');
-        toggleBtn.classList.add('active');
-      }
-    });
+    bindActionsDrawer(card);
 
     // Bewerken
     card.querySelector('.btn-edit-ex').addEventListener('click', (e) => {
@@ -450,7 +438,7 @@ export function saveCoachCustomExercise() {
   const instructions = document.getElementById('newExInstructions')?.value.trim();
 
   if (!name || selectedFormCategories.length === 0) {
-    showCustomAlert("Invoer Onvolledig", "Vul a.u.b. de naam in en kies minimaal één categorie.");
+    showAlert("Invoer Onvolledig", "Vul a.u.b. de naam in en kies minimaal één categorie.");
     return;
   }
 
@@ -494,63 +482,13 @@ function editCoachExercise(ex) {
  * Verwijdert een oefening via de AQM Confirm Modal
  */
 function deleteCoachExercise(id) {
-  showCustomConfirm("Oefening Verwijderen", "Weet je zeker dat je deze oefening wilt verwijderen?", () => {
+  showConfirm("Oefening Verwijderen", "Weet je zeker dat je deze oefening wilt verwijderen?", () => {
     deleteExerciseById(id);
     renderCoachExercisesList();
   });
 }
 
-function showCustomAlert(title, text) {
-  const modal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
 
-  if (!modal) {
-    alert(`${title}: ${text}`);
-    return;
-  }
-
-  if (titleEl) titleEl.innerText = title;
-  if (textEl) textEl.innerText = text;
-  if (cancelBtn) cancelBtn.style.display = 'none';
-
-  modal.style.display = 'flex';
-
-  okBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (cancelBtn) cancelBtn.style.display = 'inline-block';
-  };
-}
-
-function showCustomConfirm(title, text, onConfirm) {
-  const modal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
-
-  if (!modal) {
-    if (confirm(text)) onConfirm();
-    return;
-  }
-
-  if (titleEl) titleEl.innerText = title;
-  if (textEl) textEl.innerText = text;
-  if (cancelBtn) cancelBtn.style.display = 'inline-block';
-
-  modal.style.display = 'flex';
-
-  cancelBtn.onclick = () => {
-    modal.style.display = 'none';
-  };
-
-  okBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (typeof onConfirm === 'function') onConfirm();
-  };
-}
 
 // INITIËLE LISTENERS VOOR OEFENINGEN TAB
 function initCoachExerciseListeners() {

@@ -21,9 +21,7 @@ import { startWorkoutFromTemplate, restoreActiveWorkout } from './client/workout
 import { 
   renderHistory, closeEditHistoryModal, saveHistoryEdits 
 } from './client/clientHistory.js';
-import { 
-  updateProgressChart, setClientProgressMetric, setProgressFilter 
-} from './client/clientProgress.js';
+import { updateProgressChart } from './client/clientProgress.js';
 import { renderClientSessions } from './client/clientSessions.js';
 
 // Coach Imports
@@ -38,7 +36,7 @@ import {
   saveCoachSession, toggleAgendaHistoryMode 
 } from './coach/coachAgenda.js';
 import { 
-  renderCoachClientHistory, updateCoachProgressChart, setCoachProgressMetric 
+  renderCoachClientHistory, updateCoachProgressChart 
 } from './coach/coachProgress.js';
 import { 
   renderCoachExercisesList, toggleCoachNewExerciseForm, saveCoachCustomExercise 
@@ -89,6 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('saveProfileBtn')?.addEventListener('click', saveProfileChanges);
   document.getElementById('btnLinkCoachCode')?.addEventListener('click', linkCoachByCode);
   initNumberFieldNavigation();
+  document.getElementById('activeWorkoutReturnBtn')?.addEventListener('click', () => document.getElementById('tabTemplatesBtn').click());
 
   document.getElementById('inputCoachCode')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') linkCoachByCode();
@@ -202,11 +201,6 @@ function onCoachClientSelected(clientEmail) {
   updateCoachProgressChart();
   renderCoachClientTemplates();
 }
-
-// Window-bindings voor inline event attributes
-window.setClientProgressMetric = setClientProgressMetric;
-window.setProgressFilter = setProgressFilter;
-window.setCoachProgressMetric = setCoachProgressMetric;
 
 /**
  * Enter in een getalveld springt naar het volgende getalveld.

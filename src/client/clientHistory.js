@@ -7,6 +7,8 @@ import { escapeHtml } from '../core/utils.js';
 import { state } from '../core/state.js';
 import { getWorkoutsHistory, saveWorkoutsHistory } from '../core/storage.js';
 import { resolveExercise } from '../data/exercisesData.js';
+import { showConfirm } from '../components/alert.js';
+import { bindActionsDrawer, workoutDetailsHtml } from '../components/cards.js';
 
 let currentHistoryLimit = 3;
 
@@ -44,24 +46,7 @@ export function renderHistory() {
     item.className = 'workout-item card';
     item.style.cssText = 'margin-bottom: 12px; overflow: hidden;';
 
-    let detailsHTML = '';
-    h.exercises.forEach((ex, exIndex) => {
-      const exObj = resolveExercise(ex);
-      const exName = exObj.name;
-      
-      let setsLines = ex.sets.map((s, i) => 
-        `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">Set ${i + 1}: ${escapeHtml(s.weight)}kg - ${escapeHtml(s.reps)} reps</div>`
-      ).join('');
-
-      const marginTop = exIndex > 0 ? 'margin-top: 12px;' : '';
-      detailsHTML += `
-        <div style="${marginTop}">
-          <strong style="color: var(--white); font-size: 0.92rem; display: block;">${escapeHtml(exName)}</strong>
-          ${setsLines}
-        </div>
-      `;
-    });
-
+    const detailsHTML = workoutDetailsHtml(h);
     const durationInfo = h.duration ? `<span style="font-size:0.85rem; color:var(--gold-accent); font-weight:700;"><i class="fa-regular fa-clock" style="margin-right: 4px;"></i>${escapeHtml(h.duration)}</span>` : '';
 
     item.innerHTML = `
@@ -103,23 +88,8 @@ export function renderHistory() {
       </div>
     `;
 
-    // TOGGLE EVENT VOOR HET SMOOTH UITSCHUIVEN VAN DE LADE
-    const toggleBtn = item.querySelector('.btn-history-actions-toggle');
-    const drawer = item.querySelector('.sliding-actions-drawer');
 
-    toggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isOpen = drawer.classList.contains('open');
-      
-      // Sluit eventueel andere geopende lades
-      document.querySelectorAll('.sliding-actions-drawer.open').forEach(d => d.classList.remove('open'));
-      document.querySelectorAll('.btn-actions-toggle.active').forEach(b => b.classList.remove('active'));
-
-      if (!isOpen) {
-        drawer.classList.add('open');
-        toggleBtn.classList.add('active'); // Zorgt voor de $90^\circ$ rotatie en oranje kleur
-      }
-    });
+    bindActionsDrawer(item);
 
     item.querySelector('.btn-toggle-det').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -152,14 +122,6 @@ export function renderHistory() {
     };
     container.appendChild(loadMoreBtn);
   }
-
-  // Klik buiten de lade sluit geopende opties automatisch
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('.card-action-bar')) {
-      document.querySelectorAll('.sliding-actions-drawer.open').forEach(d => d.classList.remove('open'));
-      document.querySelectorAll('.btn-actions-toggle.active').forEach(b => b.classList.remove('active'));
-    }
-  });
 }
 
 export function toggleClientHistoryDetails(btn) {
@@ -207,6 +169,7 @@ export function openEditHistoryModal(id) {
       <h4 style="margin: 0 0 10px 0; color: var(--gold-accent); font-size: 0.95rem;">${escapeHtml(exName)}</h4>
       <div class="tmpl-sets-header" style="display: grid; grid-template-columns: 35px 1fr 1fr; gap: 6px; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 6px; text-align: center;"><span>SET</span><span>KG</span><span>REPS</span></div>
       <div class="edit-hist-sets-container">${setsRows}</div>
+      <textarea class="exercise-note-input edit-hist-note" rows="1" maxlength="500" placeholder="Notitie" aria-label="Notitie">${escapeHtml(ex.note || '')}</textarea>
     `;
 
     container.appendChild(block);
@@ -240,7 +203,7 @@ export function saveHistoryEdits(onSavedCallback) {
       });
     });
 
-    updatedExercises.push({ exerciseId, sets });
+    updatedExercises.push({ exerciseId, note: block.querySelector('.edit-hist-note').value.trim(), sets });
   });
 
   history[workoutIndex].exercises = updatedExercises;
@@ -256,33 +219,9 @@ export function closeEditHistoryModal() {
 }
 
 export function deleteHistoryItem(id) {
-  showCustomConfirm("Workout Verwijderen", "Weet je zeker dat je deze afgeronde workout wilt verwijderen uit je historie?", () => {
+  showConfirm("Workout Verwijderen", "Weet je zeker dat je deze afgeronde workout wilt verwijderen uit je historie?", () => {
     let history = getWorkoutsHistory().filter(h => h.id !== id);
     saveWorkoutsHistory(history);
     renderHistory();
   });
-}
-
-function showCustomConfirm(title, text, onConfirm) {
-  const modal = document.getElementById('customConfirmModal');
-  const titleEl = document.getElementById('confirmModalTitle');
-  const textEl = document.getElementById('confirmModalText');
-  const cancelBtn = document.getElementById('confirmModalCancelBtn');
-  const okBtn = document.getElementById('confirmModalOkBtn');
-
-  if (!modal) return;
-
-  if (titleEl) titleEl.innerText = title;
-  if (textEl) textEl.innerText = text;
-
-  modal.style.display = 'flex';
-
-  cancelBtn.onclick = () => {
-    modal.style.display = 'none';
-  };
-
-  okBtn.onclick = () => {
-    modal.style.display = 'none';
-    if (typeof onConfirm === 'function') onConfirm();
-  };
 }

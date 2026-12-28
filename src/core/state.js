@@ -19,14 +19,8 @@ export const state = {
     runningSince: null
   },
 
-  // Coach Voortgang & Filters
-  coachProgressMetric: 'weight', // 'weight' of 'oneRM'
-  coachProgressFilter: '6M',     // '10S', '1M', '6M', '1Y'
+  // Coach Historie
   currentCoachHistoryLimit: 3,
-
-  // Client Voortgang & Filters
-  clientProgressMetric: 'weight',
-  clientProgressFilter: '6M',
 
   // Agenda Modus
   showAgendaHistory: false

@@ -372,7 +372,11 @@ export async function linkCoachByCode() {
   fillProfileModal();
 }
 
-export async function unlinkCoach() {
+export function unlinkCoach() {
+  showConfirm('Coach Verwijderen', 'Je coach kan je gegevens dan niet meer bekijken en je geplande sessies vervallen. Je schema\'s en workouts blijven staan.', confirmUnlinkCoach);
+}
+
+async function confirmUnlinkCoach() {
   const { error } = await supabase.rpc('unlink_coach');
   if (error) {
     showAlert('Niet Gelukt', explain(error));

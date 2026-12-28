@@ -31,12 +31,50 @@ export function calculate1RM(weight, reps) {
 }
 
 /**
+ * Houdt enkel de afgevinkte sets over, met getallen in plaats van ingevulde tekst.
+ * Oefeningen zonder afgevinkte sets vallen weg, tenzij er een notitie bij staat.
+ */
+export function keepCompletedSets(exercises) {
+  return exercises
+    .map(ex => ({
+      ...ex,
+      sets: ex.sets.filter(s => s.completed).map(s => ({
+        weight: parseFloat(s.weight) || 0,
+        reps: parseInt(s.reps) || 0,
+        completed: true
+      }))
+    }))
+    .filter(ex => ex.sets.length > 0 || ex.note);
+}
+
+/**
  * Formatteert seconden naar MM:SS string voor de live workout timer.
  */
 export function formatTimerTime(totalSeconds) {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+/**
+ * De datum als YYYY-MM-DD in de tijdzone van het toestel (toISOString geeft UTC,
+ * en dat is 's nachts nog de vorige dag).
+ */
+export function toLocalISODate(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * Splitst sessies in komende (eerstvolgende eerst) en voorbije (recentste eerst).
+ */
+export function splitSessions(sessions, today = toLocalISODate()) {
+  const key = (s) => `${s.date}T${s.time}`;
+  const sorted = [...sessions].sort((a, b) => key(a).localeCompare(key(b)));
+  return {
+    upcoming: sorted.filter(s => s.date >= today),
+    past: sorted.filter(s => s.date < today).reverse()
+  };
 }
 
 /**
