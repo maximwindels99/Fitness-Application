@@ -402,7 +402,11 @@ export function deleteExerciseById(id) {
 export function getFullExerciseDatabase() {
   const deletedIds = getDeletedExerciseIds();
   const customEx = getCustomExercises().filter(ex => !deletedIds.includes(String(ex.id)));
-  const defaultEx = DEFAULT_EXERCISES.filter(ex => !deletedIds.includes(String(ex.id)));
+  // Een bewerkte standaardoefening (zelfde id) vervangt het origineel
+  const overriddenIds = new Set(customEx.map(ex => String(ex.id)));
+  const defaultEx = DEFAULT_EXERCISES.filter(ex => 
+    !deletedIds.includes(String(ex.id)) && !overriddenIds.has(String(ex.id))
+  );
 
   return [...defaultEx, ...customEx];
 }

@@ -67,7 +67,6 @@ export function checkWorkoutCompletionState() {
   const allCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set');
   
   if (allCheckBtns.length === 0) {
-    finishBtn.disabled = true;
     finishBtn.classList.add('btn-finish-disabled');
     return;
   }
@@ -75,7 +74,6 @@ export function checkWorkoutCompletionState() {
   const completedCheckBtns = document.querySelectorAll('#activeExercisesContainer .btn-check-set.completed');
   const isAllCompleted = allCheckBtns.length === completedCheckBtns.length;
 
-  finishBtn.disabled = !isAllCompleted;
   if (isAllCompleted) {
     finishBtn.classList.remove('btn-finish-disabled');
   } else {

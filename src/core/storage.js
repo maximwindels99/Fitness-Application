@@ -22,6 +22,35 @@ export function saveUsers(users) {
 }
 
 /**
+ * Zet alle gegevens die aan een e-mailadres hangen over naar het nieuwe adres.
+ */
+export function renameUserEmail(oldEmail, newEmail) {
+  const oldLower = oldEmail.toLowerCase();
+
+  const migrate = (key, fields) => {
+    const items = JSON.parse(localStorage.getItem(key)) || [];
+    items.forEach(item => {
+      fields.forEach(field => {
+        if (item[field] && item[field].toLowerCase() === oldLower) item[field] = newEmail;
+      });
+    });
+    localStorage.setItem(key, JSON.stringify(items));
+  };
+
+  migrate(USERS_KEY, ['linkedCoachEmail']);
+  migrate(HISTORY_KEY, ['userEmail']);
+  migrate(TEMPLATES_KEY, ['userEmail']);
+  migrate(SESSIONS_KEY, ['clientEmail', 'coachEmail']);
+  migrate('aqm_master_templates', ['coachEmail', 'sharedByCoachEmail']);
+
+  const categories = localStorage.getItem(`aqm_custom_categories_${oldEmail}`);
+  if (categories) {
+    localStorage.setItem(`aqm_custom_categories_${newEmail}`, categories);
+    localStorage.removeItem(`aqm_custom_categories_${oldEmail}`);
+  }
+}
+
+/**
  * Huidig ingelogde e-mail opslaan en ophalen
  */
 export function getCurrentUserEmail() {

@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { state } from './core/state.js';
+import { getUsers } from './core/storage.js';
 import { 
   initAuth, login, register, logout, toggleAuth, 
   toggleProfileModal, saveProfileChanges, linkCoachByCode, updateProfileUI 
@@ -16,10 +17,7 @@ import {
   renderTemplates, toggleNewTemplateForm, addExerciseToTemplate, 
   saveTemplate 
 } from './client/clientTemplates.js';
-import { 
-  startWorkoutFromTemplate, togglePauseWorkoutTimer, 
-  cancelActiveWorkout, finishWorkout 
-} from './client/workoutTracker.js';
+import { startWorkoutFromTemplate } from './client/workoutTracker.js';
 import { 
   renderHistory, closeEditHistoryModal, saveHistoryEdits 
 } from './client/clientHistory.js';
@@ -82,6 +80,13 @@ document.addEventListener('DOMContentLoaded', () => {
     bootAuth('register');
   });
 
+  // Enkel bij een lege installatie: testdata aanbieden vóór het inloggen
+  const loadDemoBtn = document.getElementById('loadDemoDataBtn');
+  if (loadDemoBtn && getUsers().length === 0) {
+    loadDemoBtn.style.display = 'block';
+    loadDemoBtn.addEventListener('click', generateRandomMockData);
+  }
+
   document.getElementById('toRegisterLink')?.addEventListener('click', (e) => {
     e.preventDefault();
     toggleAuth('register');
@@ -121,11 +126,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('addExerciseToTemplateBtn')?.addEventListener('click', () => addExerciseToTemplate());
   document.getElementById('saveTemplateBtn')?.addEventListener('click', () => saveTemplate(() => renderTemplates(id => startWorkoutFromTemplate(id, () => renderTemplates()))));
   document.getElementById('cancelTemplateBtn')?.addEventListener('click', toggleNewTemplateForm);
-
-  // Live Workout Controls
-  document.getElementById('activeWorkoutPauseBtn')?.addEventListener('click', togglePauseWorkoutTimer);
-  document.getElementById('activeWorkoutFinishBtn')?.addEventListener('click', () => finishWorkout(() => renderTemplates(id => startWorkoutFromTemplate(id, () => renderTemplates()))));
-  document.getElementById('activeWorkoutCancelBtn')?.addEventListener('click', () => cancelActiveWorkout(() => renderTemplates(id => startWorkoutFromTemplate(id, () => renderTemplates()))));
 
   // Edit History Modal Controls
   document.getElementById('closeEditHistoryModalBtn')?.addEventListener('click', closeEditHistoryModal);

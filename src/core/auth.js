@@ -4,7 +4,7 @@
 // ==========================================================================
 
 import { state } from './state.js';
-import { getUsers, saveUsers, getCurrentUserEmail, setCurrentUserEmail } from './storage.js';
+import { getUsers, saveUsers, getCurrentUserEmail, setCurrentUserEmail, renameUserEmail } from './storage.js';
 import { renderCoachModalClientsList } from '../coach/coachClients.js';
 
 /**
@@ -300,6 +300,14 @@ export function saveProfileChanges() {
     return;
   }
 
+  const oldEmail = state.currentUser.email;
+  const emailChanged = email !== oldEmail.toLowerCase();
+
+  if (emailChanged && getUsers().some(u => u.email.toLowerCase() === email)) {
+    showProfileAlert('E-mailadres In Gebruik', 'Er bestaat al een account met dit e-mailadres.');
+    return;
+  }
+
   state.currentUser.firstName = firstName;
   state.currentUser.lastName = lastName;
   state.currentUser.name = `${firstName} ${lastName}`;
@@ -308,15 +316,39 @@ export function saveProfileChanges() {
   if (password) state.currentUser.password = password;
 
   let users = getUsers();
-  const idx = users.findIndex(u => u.email.toLowerCase() === state.currentUser.email.toLowerCase());
+  const idx = users.findIndex(u => u.email.toLowerCase() === oldEmail.toLowerCase());
   if (idx !== -1) {
     users[idx] = state.currentUser;
     saveUsers(users);
   }
 
   setCurrentUserEmail(state.currentUser.email);
+
+  if (emailChanged) {
+    renameUserEmail(oldEmail, email);
+    // Herladen zodat alle modules met het nieuwe adres werken
+    location.reload();
+    return;
+  }
+
   updateProfileUI();
   toggleProfileModal();
+}
+
+function showProfileAlert(title, text) {
+  const modal = document.getElementById('customConfirmModal');
+  if (!modal) return;
+
+  const cancelBtn = document.getElementById('confirmModalCancelBtn');
+  document.getElementById('confirmModalTitle').innerText = title;
+  document.getElementById('confirmModalText').innerText = text;
+  cancelBtn.style.display = 'none';
+  modal.style.display = 'flex';
+
+  document.getElementById('confirmModalOkBtn').onclick = () => {
+    modal.style.display = 'none';
+    cancelBtn.style.display = 'inline-block';
+  };
 }
 
 export function linkCoachByCode() {
