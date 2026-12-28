@@ -3,7 +3,7 @@
 // Voeg nieuwe bestanden toe aan APP_FILES.
 // ==========================================================================
 
-const CACHE = 'aqm-v8';
+const CACHE = 'aqm-v9';
 const APP_FILES = [
   'src/config.js',
   'src/core/supabase.js',
@@ -24,6 +24,7 @@ const APP_FILES = [
   'src/client/clientSessions.js',
   'src/client/clientTemplates.js',
   'src/client/restTimer.js',
+  'src/client/wakeLock.js',
   'src/client/workoutTracker.js',
   'src/coach/coachAgenda.js',
   'src/coach/coachClients.js',
@@ -34,6 +35,8 @@ const APP_FILES = [
   'src/coach/coachTemplates.js',
   'src/components/alert.js',
   'src/components/cards.js',
+  'src/components/dragSort.js',
+  'src/components/exercisePicker.js',
   'src/components/progressView.js',
   'src/components/templateBuilder.js',
   'src/core/auth.js',

@@ -48,6 +48,13 @@ export function keepCompletedSets(exercises) {
 }
 
 /**
+ * Toont een set als "62,5kg × 8", of als "20 reps" wanneer er geen gewicht is.
+ */
+export function formatSet({ weight, reps }) {
+  return weight > 0 ? `${weight.toLocaleString('nl-NL')}kg × ${reps}` : `${reps} reps`;
+}
+
+/**
  * Formatteert seconden naar MM:SS string voor de live workout timer.
  */
 export function formatTimerTime(totalSeconds) {

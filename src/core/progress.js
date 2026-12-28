@@ -84,3 +84,27 @@ export function buildProgress(workouts, exerciseId, { metric, period = '10S', no
     volume: round(sum(inPeriod.map(p => (bodyweight ? p.totalReps : p.volume))))
   };
 }
+
+/**
+ * Zoekt de oefeningen waarvan deze workout het vorige record verbetert: meer
+ * gewicht, of meer herhalingen als er nooit gewicht gebruikt is. De eerste keer
+ * dat je een oefening doet, telt niet als record.
+ */
+export function findRecords(previousWorkouts, exercises) {
+  const bestOf = (list, exerciseId, key) => Math.max(0, ...list
+    .filter(ex => ex.exerciseId === exerciseId)
+    .flatMap(ex => ex.sets)
+    .map(s => s[key]));
+
+  const previous = previousWorkouts.flatMap(w => w.exercises);
+  const known = getPerformedExercises(previousWorkouts);
+  // Eén keer per oefening, ook als ze twee keer in de workout staat
+  const candidates = new Map(exercises.filter(ex => known.has(ex.exerciseId)).map(ex => [ex.exerciseId, ex.name]));
+
+  return [...candidates].map(([exerciseId, name]) => {
+    const weighted = bestOf(exercises, exerciseId, 'weight') > 0 || bestOf(previous, exerciseId, 'weight') > 0;
+    const key = weighted ? 'weight' : 'reps';
+    const value = bestOf(exercises, exerciseId, key);
+    return { exerciseId, name, value, increase: round(value - bestOf(previous, exerciseId, key)), unit: weighted ? 'kg' : 'reps' };
+  }).filter(record => record.increase > 0);
+}

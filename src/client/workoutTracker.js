@@ -7,10 +7,13 @@ import { escapeHtml, safeUrl } from '../core/utils.js';
 import { state, resetActiveWorkoutState } from '../core/state.js';
 import { getWorkoutsHistory, saveWorkoutsHistory, getTemplates, getActiveWorkout, saveActiveWorkout, clearActiveWorkout } from '../core/storage.js';
 import { resolveExercise } from '../data/exercisesData.js';
-import { formatTimerTime, generateUniqueId, keepCompletedSets } from '../core/utils.js';
+import { formatTimerTime, generateUniqueId, keepCompletedSets, formatSet } from '../core/utils.js';
 import { renderTemplates } from './clientTemplates.js';
 import { showConfirm } from '../components/alert.js';
 import { startRest, stopRest } from './restTimer.js';
+import { keepScreenOn, allowScreenOff } from './wakeLock.js';
+import { pickExercise } from '../components/exercisePicker.js';
+import { findRecords } from '../core/progress.js';
 
 /**
  * Start of hervat de live workout-timer.
@@ -20,6 +23,7 @@ export function startWorkoutTimer(templateId) {
     state.activeWorkout.templateId = templateId;
   }
   state.activeWorkout.isTimerRunning = true;
+  keepScreenOn();
   updateTimerUI();
 
   if (!state.activeWorkout.intervalId) {
@@ -54,6 +58,7 @@ export function togglePauseWorkoutTimer(e) {
     state.activeWorkout.intervalId = null;
     state.activeWorkout.runningSince = null;
     state.activeWorkout.isTimerRunning = false;
+    allowScreenOff();
   } else {
     const tmplId = state.activeWorkout.templateId || (state.activeWorkout.template ? state.activeWorkout.template.id : null);
     startWorkoutTimer(tmplId);
@@ -156,6 +161,7 @@ export function stopAndResetWorkoutUI(onRenderTemplates) {
   
   resetActiveWorkoutState();
   stopRest();
+  allowScreenOff();
   if (state.currentUser) clearActiveWorkout(state.currentUser.email);
 
   const card = document.getElementById('activeWorkoutCard');
@@ -305,106 +311,171 @@ function openWorkout(template, startTimer, onRenderTemplates) {
   if (!container) return;
   container.innerHTML = '';
 
-  template.exercises.forEach((ex, exIndex) => {
-    const exObj = resolveExercise(ex);
-    const exName = exObj.name;
-    const catStr = exObj ? (Array.isArray(exObj.category) ? exObj.category.join(', ') : exObj.category) : '';
-    const occurrence = template.exercises.slice(0, exIndex).filter(other => other.exerciseId === ex.exerciseId).length;
-    const last = getLastPerformance(ex.exerciseId, occurrence);
-    const lastSets = last?.sets || [];
-
-    const exDiv = document.createElement('div');
-    exDiv.className = 'active-exercise-block';
-    exDiv.dataset.exerciseId = ex.exerciseId;
-    exDiv.dataset.exerciseName = ex.name || '';
-    exDiv.style.cssText = 'background: rgba(255, 255, 255, 0.02); border: 1px solid var(--glass-border); border-radius: 14px; padding: 14px; margin-bottom: 14px;';
-
-    const setsContainer = document.createElement('div');
-    setsContainer.className = 'active-sets-list';
-
-    ex.sets.forEach((s, idx) => {
-      setsContainer.appendChild(createActiveSetRow(idx + 1, s, lastSets[idx]));
-    });
-
-    const videoBtnHTML = exObj && exObj.videoUrl ? `
-      <div style="margin-top: 10px;">
-        <a href="${safeUrl(exObj.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.8rem; text-decoration: none; border-radius: 8px;">
-          <i class="fa-solid fa-play"></i> Video
-        </a>
-      </div>
-    ` : '';
-
-    exDiv.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <h4 style="margin:0; color:var(--white); font-size: 1.05rem; font-weight:700;">${escapeHtml(exName)}</h4>
-          ${exObj ? `
-            <button type="button" class="btn-ex-info" style="background: transparent; border: 1px solid var(--glass-border); color: var(--gold-accent); font-size: 0.75rem; padding: 3px 10px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-              <i class="fa-solid fa-circle-info"></i> Info
-            </button>
-          ` : ''}
-        </div>
-        
-        <button type="button" class="btn-remove-active-ex" title="Oefening verwijderen" style="background: transparent; border: 1px solid rgba(255, 69, 58, 0.4); color: var(--danger); font-size: 0.75rem; font-weight: 600; padding: 3px 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: var(--transition);">
-          <i class="fa-solid fa-minus"></i>
-        </button>
-      </div>
-
-      <div class="active-ex-info-box" style="display: none; background: rgba(255, 159, 10, 0.06); border: 1px solid rgba(255, 159, 10, 0.2); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.4;">
-        <div style="margin-bottom: 6px;">
-          <span class="exercise-badge" style="font-size: 0.75rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>
-        </div>
-        <div>${escapeHtml(exObj ? (exObj.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.') : '')}</div>
-        ${videoBtnHTML}
-      </div>
-      
-      <div class="active-set-header" style="display: grid; grid-template-columns: 28px 1fr 1fr 1fr 36px 34px; gap: 6px; align-items: center; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; text-align: center;">
-        <span>SET</span>
-        <span>KG</span>
-        <span>REPS</span>
-        <span>VORIGE</span>
-        <span></span>
-        <span></span>
-      </div>
-    `;
-
-    const infoBtn = exDiv.querySelector('.btn-ex-info');
-    const infoBox = exDiv.querySelector('.active-ex-info-box');
-
-    if (infoBtn && infoBox) {
-      infoBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isHidden = infoBox.style.display === 'none';
-        infoBox.style.display = isHidden ? 'block' : 'none';
-      });
-    }
-
-    exDiv.querySelector('.btn-remove-active-ex').onclick = (e) => {
-      e.stopPropagation();
-      exDiv.remove();
-      checkWorkoutCompletionState();
-    };
-
-    exDiv.appendChild(setsContainer);
-    updateActiveSetRowsUI(setsContainer);
-
-    const addSetBtn = document.createElement('button');
-    addSetBtn.type = 'button';
-    addSetBtn.style.cssText = 'background: transparent; border: 1px solid var(--gold-accent); color: var(--gold-accent); font-size: 0.8rem; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; margin-top: 8px; transition: var(--transition);';
-    addSetBtn.innerText = '+ Set';
-    addSetBtn.onclick = () => addSet(setsContainer, lastSets);
-
-    exDiv.appendChild(addSetBtn);
-    exDiv.insertAdjacentHTML('beforeend', `
-      ${last?.note ? `<div class="exercise-note"><i class="fa-regular fa-note-sticky"></i> Vorige keer: ${escapeHtml(last.note)}</div>` : ''}
-      <textarea class="exercise-note-input" rows="1" maxlength="500" placeholder="Notitie, bv. zitting op stand 4" aria-label="Notitie bij ${escapeHtml(exName)}">${escapeHtml(ex.note || '')}</textarea>
-    `);
-    container.appendChild(exDiv);
+  template.exercises.forEach(ex => {
+    container.appendChild(createExerciseBlock(ex, findLastFor(ex.exerciseId)));
   });
+
+  document.getElementById('addActiveExerciseBtn').onclick = () => {
+    pickExercise('Oefening Toevoegen', (chosen) => {
+      const block = createNewBlock(chosen);
+      container.appendChild(block);
+      checkWorkoutCompletionState();
+      block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
 
   container.oninput = persistActiveWorkout;
   checkWorkoutCompletionState();
   activeCard?.scrollIntoView({ behavior: 'smooth' });
+}
+
+/**
+ * De vorige prestatie voor het volgende blok van deze oefening op het scherm.
+ */
+function findLastFor(exerciseId, ignoredBlock = null) {
+  const blocks = [...document.querySelectorAll('#activeExercisesContainer .active-exercise-block')];
+  const occurrence = blocks.filter(b => b !== ignoredBlock && b.dataset.exerciseId === String(exerciseId)).length;
+  return getLastPerformance(exerciseId, occurrence);
+}
+
+/**
+ * Maakt een blok voor een oefening die niet in het schema stond, ingevuld zoals
+ * de vorige keer. Zonder vorige keer komen er lege sets.
+ */
+function createNewBlock({ id, name }, setCount, replacedBlock) {
+  const last = findLastFor(id, replacedBlock);
+  const count = setCount || last?.sets.length || 1;
+  const sets = Array.from({ length: count }, (_, i) => {
+    const { weight = '', reps = '' } = last?.sets[i] || last?.sets.at(-1) || {};
+    return { weight, reps };
+  });
+  return createExerciseBlock({ exerciseId: id, name, sets }, last);
+}
+
+/**
+ * Vervangt een oefening. Sets die al afgevinkt zijn, blijven bij de oude
+ * oefening staan; de nieuwe krijgt evenveel sets als er nog open stonden.
+ */
+function swapExercise(block, chosen) {
+  const rows = [...block.querySelectorAll('.active-set-row-grid')];
+  const openRows = rows.filter(row => !row.querySelector('.btn-check-set').classList.contains('completed'));
+  const keepOld = openRows.length < rows.length;
+  const newBlock = createNewBlock(chosen, openRows.length, keepOld ? null : block);
+
+  block.after(newBlock);
+  if (keepOld) {
+    openRows.forEach(row => row.remove());
+    updateActiveSetRowsUI(block.querySelector('.active-sets-list'));
+  } else {
+    block.remove();
+  }
+  checkWorkoutCompletionState();
+}
+
+/**
+ * Bouwt het blok van een oefening met haar sets, vorige waarden en notitie.
+ */
+function createExerciseBlock(ex, last) {
+  const exObj = resolveExercise(ex);
+  const exName = exObj.name;
+  const catStr = exObj ? (Array.isArray(exObj.category) ? exObj.category.join(', ') : exObj.category) : '';
+  const lastSets = last?.sets || [];
+
+  const exDiv = document.createElement('div');
+  exDiv.className = 'active-exercise-block';
+  exDiv.dataset.exerciseId = ex.exerciseId;
+  exDiv.dataset.exerciseName = ex.name || '';
+  exDiv.style.cssText = 'background: rgba(255, 255, 255, 0.02); border: 1px solid var(--glass-border); border-radius: 14px; padding: 14px; margin-bottom: 14px;';
+
+  const setsContainer = document.createElement('div');
+  setsContainer.className = 'active-sets-list';
+
+  ex.sets.forEach((s, idx) => {
+    setsContainer.appendChild(createActiveSetRow(idx + 1, s, lastSets[idx]));
+  });
+
+  const videoBtnHTML = exObj && exObj.videoUrl ? `
+    <div style="margin-top: 10px;">
+      <a href="${safeUrl(exObj.videoUrl)}" target="_blank" rel="noopener noreferrer" class="outline" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.8rem; text-decoration: none; border-radius: 8px;">
+        <i class="fa-solid fa-play"></i> Video
+      </a>
+    </div>
+  ` : '';
+
+  exDiv.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <h4 style="margin:0; color:var(--white); font-size: 1.05rem; font-weight:700;">${escapeHtml(exName)}</h4>
+        ${exObj ? `
+          <button type="button" class="btn-ex-info" style="background: transparent; border: 1px solid var(--glass-border); color: var(--gold-accent); font-size: 0.75rem; padding: 3px 10px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+            <i class="fa-solid fa-circle-info"></i> Info
+          </button>
+        ` : ''}
+      </div>
+      
+      <div style="display: flex; gap: 6px;">
+        <button type="button" class="btn-swap-active-ex" title="Andere oefening kiezen"><i class="fa-solid fa-right-left"></i></button>
+        <button type="button" class="btn-remove-active-ex" title="Oefening verwijderen" style="background: transparent; border: 1px solid rgba(255, 69, 58, 0.4); color: var(--danger); font-size: 0.75rem; font-weight: 600; padding: 3px 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: var(--transition);">
+        <i class="fa-solid fa-minus"></i>
+      </button>
+      </div>
+    </div>
+
+    <div class="active-ex-info-box" style="display: none; background: rgba(255, 159, 10, 0.06); border: 1px solid rgba(255, 159, 10, 0.2); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.4;">
+      <div style="margin-bottom: 6px;">
+        <span class="exercise-badge" style="font-size: 0.75rem; padding: 3px 8px; background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); color: var(--gold-accent); font-weight: 600; border-radius: 6px; display: inline-block;">${escapeHtml(catStr)}</span>
+      </div>
+      <div>${escapeHtml(exObj ? (exObj.instructions || 'Geen specifieke instructies beschikbaar voor deze oefening.') : '')}</div>
+      ${videoBtnHTML}
+    </div>
+    
+    <div class="active-set-header" style="display: grid; grid-template-columns: 28px 1fr 1fr 1fr 36px 34px; gap: 6px; align-items: center; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; text-align: center;">
+      <span>SET</span>
+      <span>KG</span>
+      <span>REPS</span>
+      <span>VORIGE</span>
+      <span></span>
+      <span></span>
+    </div>
+  `;
+
+  const infoBtn = exDiv.querySelector('.btn-ex-info');
+  const infoBox = exDiv.querySelector('.active-ex-info-box');
+
+  if (infoBtn && infoBox) {
+    infoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = infoBox.style.display === 'none';
+      infoBox.style.display = isHidden ? 'block' : 'none';
+    });
+  }
+
+  exDiv.querySelector('.btn-swap-active-ex').onclick = () => {
+    pickExercise('Oefening Wisselen', (chosen) => swapExercise(exDiv, chosen));
+  };
+
+  exDiv.querySelector('.btn-remove-active-ex').onclick = (e) => {
+    e.stopPropagation();
+    exDiv.remove();
+    checkWorkoutCompletionState();
+  };
+
+  exDiv.appendChild(setsContainer);
+  updateActiveSetRowsUI(setsContainer);
+
+  const addSetBtn = document.createElement('button');
+  addSetBtn.type = 'button';
+  addSetBtn.className = 'btn-add-set';
+  addSetBtn.style.cssText = 'background: transparent; border: 1px solid var(--gold-accent); color: var(--gold-accent); font-size: 0.8rem; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; margin-top: 8px; transition: var(--transition);';
+  addSetBtn.innerText = '+ Set';
+  addSetBtn.onclick = () => addSet(setsContainer, lastSets);
+
+  exDiv.appendChild(addSetBtn);
+  exDiv.insertAdjacentHTML('beforeend', `
+    ${last?.note ? `<div class="exercise-note"><i class="fa-regular fa-note-sticky"></i> Vorige keer: ${escapeHtml(last.note)}</div>` : ''}
+    <textarea class="exercise-note-input" rows="1" maxlength="500" placeholder="Notitie, bv. zitting op stand 4" aria-label="Notitie bij ${escapeHtml(exName)}">${escapeHtml(ex.note || '')}</textarea>
+  `);
+  return exDiv;
 }
 
 /**
@@ -433,7 +504,7 @@ function showNotFinishedModal(total, done, onFinish) {
 /**
  * Toont de persoonlijke succesmodal zonder feestmutsen.
  */
-function showSuccessModal(durationText, workoutName, onClosed) {
+function showSuccessModal(durationText, workoutName, records, onClosed) {
   const modal = document.getElementById('workoutSuccessModal');
   const titleEl = document.getElementById('workoutSuccessUserTitle');
   const textEl = document.getElementById('workoutSuccessMessageText');
@@ -443,6 +514,16 @@ function showSuccessModal(durationText, workoutName, onClosed) {
 
   if (titleEl) titleEl.innerText = `Sterk werk, ${userFirstName}!`;
   if (textEl) textEl.innerText = `Je hebt ${workoutName} in ${durationText} afgerond. Weer een stap dichter bij je doel!`;
+
+  document.getElementById('workoutSuccessRecords').innerHTML = records.length === 0 ? '' : `
+    <strong>${records.length === 1 ? 'Nieuw record' : `${records.length} nieuwe records`}</strong>
+    ${records.map(r => `
+      <div>
+        <span>${escapeHtml(resolveExercise(r).name)}</span>
+        <span>${r.value.toLocaleString('nl-NL')} ${r.unit} <small>+${r.increase.toLocaleString('nl-NL')}</small></span>
+      </div>
+    `).join('')}
+  `;
 
   if (modal) modal.style.display = 'flex';
 
@@ -467,7 +548,7 @@ function createActiveSetRow(setNum, { weight, reps, completed = false }, lastSet
     <input type="number" class="act-weight" value="${escapeHtml(weight)}" placeholder="0" min="0" step="any" aria-label="Kg">
     <input type="number" class="act-reps" value="${escapeHtml(reps)}" placeholder="0" min="0" aria-label="Herhalingen">
     ${lastSet
-      ? `<button type="button" class="btn-use-last" title="Vorige waarden overnemen">${escapeHtml(lastSet.weight)}kg × ${escapeHtml(lastSet.reps)}</button>`
+      ? `<button type="button" class="btn-use-last" title="Vorige waarden overnemen">${escapeHtml(formatSet(lastSet))}</button>`
       : '<span class="no-last">-</span>'}
     <button type="button" class="btn-check-set ${completed ? 'completed' : ''}" title="Set afvinken"><i class="fa-solid fa-check"></i></button>
     <div class="set-action-cell" style="display: flex; justify-content: center; align-items: center;"></div>
@@ -517,7 +598,8 @@ export function finishWorkout(onRenderTemplates) {
     exercises: loggedExercises
   };
 
-  let history = getWorkoutsHistory();
+  const history = getWorkoutsHistory();
+  const records = findRecords(history.filter(h => h.userEmail === state.currentUser.email), loggedExercises);
   history.unshift(completedWorkout);
   saveWorkoutsHistory(history);
 
@@ -526,8 +608,9 @@ export function finishWorkout(onRenderTemplates) {
   clearInterval(state.activeWorkout.intervalId);
   resetActiveWorkoutState();
   stopRest();
+  allowScreenOff();
 
-  showSuccessModal(formattedDuration, workoutName, () => {
+  showSuccessModal(formattedDuration, workoutName, records, () => {
     stopAndResetWorkoutUI(onRenderTemplates);
   });
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate1RM, escapeHtml, keepCompletedSets, splitSessions, toLocalISODate } from '../src/core/utils.js';
+import { calculate1RM, escapeHtml, keepCompletedSets, splitSessions, toLocalISODate, formatSet } from '../src/core/utils.js';
 
 test('1RM: gewone sets krijgen een schatting', () => {
   assert.equal(calculate1RM(100, 1), 100);
@@ -45,4 +45,9 @@ test('sessies: eerstvolgende bovenaan, voorbije apart', () => {
 
 test('datum volgt de tijdzone van het toestel', () => {
   assert.equal(toLocalISODate(new Date(2026, 6, 1, 0, 30)), '2026-07-01');
+});
+
+test('set zonder gewicht toont enkel herhalingen', () => {
+  assert.equal(formatSet({ weight: 62.5, reps: 8 }), '62,5kg × 8');
+  assert.equal(formatSet({ weight: 0, reps: 20 }), '20 reps');
 });

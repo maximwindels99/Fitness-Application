@@ -6,6 +6,7 @@
 
 import { escapeHtml, safeUrl } from '../core/utils.js';
 import { getFullExerciseDatabase, resolveExercise } from '../data/exercisesData.js';
+import { makeSortable } from './dragSort.js';
 
 // Klik buiten een oefening sluit haar keuzelijst
 document.addEventListener('click', (e) => {
@@ -35,7 +36,7 @@ export function createTemplateBuilder(containerId) {
     read: () => Array.from(container().querySelectorAll('.template-exercise-item'))
       .map(item => ({
         exerciseId: item.querySelector('.tmpl-ex-hidden-input').value,
-        sets: Array.from(item.querySelectorAll('.tmpl-set-row-grid')).map(row => ({
+        sets: Array.from(item.querySelectorAll('.tmpl-set-row-grid')).filter(isFilledIn).map(row => ({
           weight: parseFloat(row.querySelector('.tmpl-weight').value) || 0,
           reps: parseInt(row.querySelector('.tmpl-reps').value) || 0
         }))
@@ -43,6 +44,10 @@ export function createTemplateBuilder(containerId) {
       .filter(ex => ex.exerciseId)
   };
 }
+
+// Een set die met Enter is toegevoegd maar leeg bleef, telt niet mee
+const isFilledIn = (row) => !row.dataset.auto
+  || row.querySelector('.tmpl-weight').value || row.querySelector('.tmpl-reps').value;
 
 function updateExerciseNumbers(container) {
   container.querySelectorAll('.exercise-num-label').forEach((label, i) => {
@@ -63,7 +68,8 @@ function addExercise(container, selectedExId = "", setsData = null, savedName = 
 
   exerciseDiv.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-      <label class="exercise-num-label" style="margin:0; font-size: 0.8rem; font-weight: 700; color: var(--gold-accent); text-transform: uppercase; letter-spacing: 0.5px;">OEFENING:</label>
+      <button type="button" class="drag-handle" title="Verslepen" aria-label="Volgorde wijzigen: versleep of gebruik de pijltjestoetsen"><i class="fa-solid fa-grip-vertical"></i></button>
+      <label class="exercise-num-label" style="margin:0; flex: 1; font-size: 0.8rem; font-weight: 700; color: var(--gold-accent); text-transform: uppercase; letter-spacing: 0.5px;">OEFENING:</label>
       
       <div style="display: flex; align-items: center; gap: 6px;">
         <!-- INFO KNOP: Standaard verborgen als er nog geen oefening gekozen is -->
@@ -237,6 +243,8 @@ function addExercise(container, selectedExId = "", setsData = null, savedName = 
     exerciseDiv.remove();
     updateExerciseNumbers(container);
   });
+
+  makeSortable(exerciseDiv, exerciseDiv.querySelector('.drag-handle'), () => updateExerciseNumbers(container));
 
   container.appendChild(exerciseDiv);
   updateExerciseNumbers(container);

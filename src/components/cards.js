@@ -4,7 +4,7 @@
 // opties, oefeningbadges en de details van een afgeronde workout
 // ==========================================================================
 
-import { escapeHtml } from '../core/utils.js';
+import { escapeHtml, formatSet } from '../core/utils.js';
 import { resolveExercise } from '../data/exercisesData.js';
 
 const MAX_BADGES = 3;
@@ -74,7 +74,7 @@ export function workoutDetailsHtml(workout) {
   return workout.exercises.map((ex, i) => `
     <div style="${i > 0 ? 'margin-top: 12px;' : ''}">
       <strong style="color: var(--white); font-size: 0.92rem; display: block;">${escapeHtml(resolveExercise(ex).name)}</strong>
-      ${ex.sets.map((s, n) => `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">Set ${n + 1}: ${escapeHtml(s.weight)}kg - ${escapeHtml(s.reps)} reps</div>`).join('')}
+      ${ex.sets.map((s, n) => `<div style="font-size: 0.82rem; color: var(--text-muted); padding-left: 10px; margin-top: 2px;">Set ${n + 1}: ${escapeHtml(formatSet(s))}</div>`).join('')}
       ${ex.note ? `<div class="exercise-note"><i class="fa-regular fa-note-sticky"></i> ${escapeHtml(ex.note)}</div>` : ''}
     </div>
   `).join('');

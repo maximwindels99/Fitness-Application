@@ -203,7 +203,22 @@ function onCoachClientSelected(clientEmail) {
 }
 
 /**
- * Enter in een getalveld springt naar het volgende getalveld.
+ * Voegt een set toe als dit de ingevulde reps van de laatste set zijn.
+ */
+function addSetAfter(field) {
+  if (!field.matches('.act-reps, .tmpl-reps') || !(Number(field.value) > 0)) return;
+
+  const row = field.closest('.active-set-row-grid, .tmpl-set-row-grid');
+  if (row.nextElementSibling) return;
+
+  row.closest('.active-exercise-block, .template-exercise-item').querySelector('.btn-add-set').click();
+  // Blijft deze set leeg, dan slaat de schemabouwer ze niet op
+  row.nextElementSibling.dataset.auto = 'true';
+}
+
+/**
+ * Enter in een getalveld springt naar het volgende getalveld. Bij de reps van
+ * de laatste set van een oefening komt er eerst een nieuwe set bij.
  */
 function initNumberFieldNavigation() {
   const numberField = 'input[type="number"]';
@@ -216,6 +231,7 @@ function initNumberFieldNavigation() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || !e.target.matches(numberField)) return;
     e.preventDefault();
+    addSetAfter(e.target);
 
     const area = e.target.closest('.modal-card, .card, main') || document;
     const fields = [...area.querySelectorAll(numberField)].filter(field => field.offsetParent && !field.disabled);

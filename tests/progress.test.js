@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildProgress, getPerformedExercises } from '../src/core/progress.js';
+import { buildProgress, getPerformedExercises, findRecords } from '../src/core/progress.js';
 
 const now = new Date(2026, 11, 28);
 const daysAgo = (n) => now.getTime() - n * 864e5;
@@ -48,4 +48,13 @@ test('lege periode en 1RM zonder schatting geven geen cijfers', () => {
 
 test('enkel echt uitgevoerde oefeningen staan in de lijst', () => {
   assert.deepEqual([...getPerformedExercises([workout(1, ['a', [0, 0]], ['b', [0, 5]], ['c'])]).keys()], ['b']);
+});
+
+test('records: enkel een verbetering van een bekende oefening', () => {
+  const before = [workout(5, ['a', [60, 8]], ['p', [0, 15]], ['q', [40, 5]])];
+  const { exercises } = workout(0, ['a', [62.5, 6], [50, 12]], ['p', [0, 18]], ['q', [40, 9]], ['nieuw', [99, 1]]);
+  assert.deepEqual(findRecords(before, exercises), [
+    { exerciseId: 'a', name: undefined, value: 62.5, increase: 2.5, unit: 'kg' },
+    { exerciseId: 'p', name: undefined, value: 18, increase: 3, unit: 'reps' }
+  ]);
 });
